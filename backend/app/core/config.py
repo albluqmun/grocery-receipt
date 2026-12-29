@@ -13,10 +13,9 @@ class Settings(BaseSettings):
             self.database_url_test = base.rsplit("/", 1)[0] + "/grocery_receipt_test"
         return self
 
-    secret_key: str
     debug: bool = False
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash-lite"
+    gemini_model: str = "gemini-3.1-flash-lite"
     google_drive_credentials_path: str = ""
     google_drive_folder_id: str = ""
     gemini_batch_limit: int = 0
@@ -24,7 +23,7 @@ class Settings(BaseSettings):
     cors_origins: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024
 
-    model_config = {"env_file": ".env"}
+    model_config = {"env_file": ".env", "extra": "ignore"}
 
 
 settings = Settings()
