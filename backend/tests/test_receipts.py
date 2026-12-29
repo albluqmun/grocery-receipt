@@ -191,3 +191,14 @@ async def test_upload_gemini_error_does_not_leak_message(
     resp = await client.post(f"{BASE}/upload", files=_pdf_upload())
     assert resp.status_code == 502
     assert "secret-detail" not in resp.text
+
+
+@patch("app.api.tickets.extract_receipt_from_pdf", new_callable=AsyncMock)
+async def test_upload_honours_raised_size_limit(
+    mock_extract: AsyncMock, client: AsyncClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "max_upload_bytes", 12 * 1024 * 1024)
+    mock_extract.return_value = make_extracted_receipt()
+    content = unique_pdf() + b"x" * (11 * 1024 * 1024)
+    resp = await client.post(f"{BASE}/upload", files=_pdf_upload(content))
+    assert resp.status_code == 200

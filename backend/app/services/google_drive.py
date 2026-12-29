@@ -22,6 +22,7 @@ from app.services.receipt import (
     compute_pdf_hash,
     find_by_pdf_hash,
     get_existing_drive_file_ids,
+    mark_drive_file_processed,
     process_extracted_receipt,
     validate_pdf_bytes,
 )
@@ -107,17 +108,15 @@ def _too_large_result(df: DriveFile, max_bytes: int) -> DriveSyncFileResult:
 
 async def _process_single_file(db: AsyncSession, df: DriveFile) -> DriveSyncFileResult:
     """Download, validate, extract, and persist a single Drive PDF."""
-    max_bytes = settings.max_upload_bytes
-    if df.size is not None and df.size > max_bytes:
-        logger.warning("Skipping '%s' (id=%s): %d bytes exceeds limit", df.name, df.id, df.size)
-        return _too_large_result(df, max_bytes)
-
     pdf_bytes = await download_file(df.id)
+    # Drive may not report the size up front, so check the actual content too
+    max_bytes = settings.max_upload_bytes
     if len(pdf_bytes) > max_bytes:
         return _too_large_result(df, max_bytes)
 
     validation_error = validate_pdf_bytes(pdf_bytes)
     if validation_error:
+        await mark_drive_file_processed(db, df.id, SyncErrorCode.INVALID_PDF)
         return DriveSyncFileResult(
             file_name=df.name,
             status=SyncFileStatus.ERROR,
@@ -130,6 +129,7 @@ async def _process_single_file(db: AsyncSession, df: DriveFile) -> DriveSyncFile
     existing = await find_by_pdf_hash(db, pdf_hash)
     if existing:
         logger.info("Duplicate PDF hash for '%s', ticket=%s", df.name, existing.id)
+        await mark_drive_file_processed(db, df.id, SyncFileStatus.DUPLICATE)
         return DriveSyncFileResult(
             file_name=df.name,
             status=SyncFileStatus.DUPLICATE,
@@ -139,6 +139,8 @@ async def _process_single_file(db: AsyncSession, df: DriveFile) -> DriveSyncFile
     extracted = await extract_receipt_from_pdf(pdf_bytes)
     response = await process_extracted_receipt(db, extracted, pdf_hash, drive_file_id=df.id)
 
+    if response.duplicate:
+        await mark_drive_file_processed(db, df.id, SyncFileStatus.DUPLICATE)
     result_status = SyncFileStatus.DUPLICATE if response.duplicate else SyncFileStatus.PROCESSED
     return DriveSyncFileResult(file_name=df.name, status=result_status, detail=response)
 
@@ -155,6 +157,18 @@ async def sync_drive_folder(db: AsyncSession) -> DriveSyncResponse:
     # Process oldest first so invoice_number dedup catches the earliest ticket
     pending.reverse()
 
+    # Set oversized files aside first so they never use up batch slots
+    max_bytes = settings.max_upload_bytes
+    results: list[DriveSyncFileResult] = []
+    processable: list[DriveFile] = []
+    for df in pending:
+        if df.size is not None and df.size > max_bytes:
+            logger.warning("Skipping '%s' (id=%s): %d bytes exceeds limit", df.name, df.id, df.size)
+            results.append(_too_large_result(df, max_bytes))
+        else:
+            processable.append(df)
+    pending = processable
+
     # Apply batch limit (0 = unlimited)
     files_skipped = 0
     if settings.gemini_batch_limit > 0 and len(pending) > settings.gemini_batch_limit:
@@ -167,10 +181,11 @@ async def sync_drive_folder(db: AsyncSession) -> DriveSyncResponse:
             files_skipped,
         )
 
-    results: list[DriveSyncFileResult] = []
     for df in pending:
         try:
-            result = await _process_single_file(db, df)
+            # Savepoint per file: a failure rolls back only this file's partial writes
+            async with db.begin_nested():
+                result = await _process_single_file(db, df)
         except GeminiAPIError as exc:
             logger.exception("Gemini API error for '%s' (id=%s)", df.name, df.id)
             error_code = SyncErrorCode.RATE_LIMIT if exc.code == 429 else SyncErrorCode.GEMINI_ERROR
