@@ -13,18 +13,21 @@ from app.models.supermarket import Supermarket
 from app.models.ticket import Ticket
 from app.schemas.enrichment import EnrichmentResult, OFFCandidate
 from app.services.gemini import match_products_with_off
-from app.services.openfoodfacts import OFF_TIMEOUT, REQUEST_DELAY, search_products
+from app.services.openfoodfacts import (
+    OFF_TIMEOUT,
+    PRODUCT_READ_DELAY,
+    REQUEST_DELAY,
+    OFFError,
+    fetch_categories,
+    search_products,
+)
 
 logger = logging.getLogger(__name__)
 
 
-async def _assign_categories(
-    db: AsyncSession, product: Product, categories_str: str | None
-) -> None:
-    """Parse OFF categories string and link them to the product via M2M."""
-    if not categories_str:
-        return
-    names = [name.strip() for name in categories_str.split(",") if name.strip()]
+async def _assign_categories(db: AsyncSession, product: Product, names: list[str]) -> None:
+    """Link OFF category names to the product via M2M."""
+    names = list(dict.fromkeys(name.strip() for name in names if name.strip()))
     if not names:
         return
 
@@ -47,6 +50,76 @@ async def _assign_categories(
     product.categories = list(existing.values())
 
 
+async def _search_candidates(
+    products: list[Product], client: httpx.AsyncClient
+) -> tuple[dict[Product, list[OFFCandidate]], list[Product]]:
+    """Search OFF for each product, spaced to stay within the rate limit.
+
+    Returns the candidates per product (empty list if OFF has none) and the products
+    whose search failed, which must stay unsynced so they are retried later.
+    """
+    searched: dict[Product, list[OFFCandidate]] = {}
+    errored: list[Product] = []
+    for i, product in enumerate(products):
+        if i > 0:
+            await asyncio.sleep(REQUEST_DELAY)
+        try:
+            searched[product] = await search_products(product.name, client=client)
+        except OFFError:
+            logger.warning("OFF search failed for '%s', will retry later", product.name)
+            errored.append(product)
+    return searched, errored
+
+
+async def _match_and_apply(
+    db: AsyncSession,
+    searched: dict[Product, list[OFFCandidate]],
+    keys: dict[Product, str],
+    client: httpx.AsyncClient,
+) -> tuple[int, int, bool]:
+    """Let Gemini pick a candidate per product and persist the outcome.
+
+    Returns (enriched, category fetch errors, whether the Gemini matching failed).
+    """
+    now = datetime.datetime.now(datetime.UTC)
+    with_candidates = {p: c for p, c in searched.items() if c}
+
+    # Products with no OFF results at all: mark synced, no match
+    for product in searched.keys() - with_candidates.keys():
+        product.off_synced_at = now
+
+    enriched = errors = fetched = 0
+    gemini_failed = False
+    if with_candidates:
+        matches = await match_products_with_off({keys[p]: c for p, c in with_candidates.items()})
+        gemini_failed = not matches
+
+        for product, candidates in with_candidates.items():
+            code = matches.get(keys[product])
+            off = next((c for c in candidates if c.code == code), None)
+            if off:
+                if fetched:
+                    await asyncio.sleep(PRODUCT_READ_DELAY)
+                fetched += 1
+                try:
+                    categories = await fetch_categories(off.code, client)
+                except OFFError:
+                    logger.warning("OFF categories failed for '%s', will retry", product.name)
+                    errors += 1
+                    continue
+                product.off_code = off.code
+                product.off_name = off.product_name
+                product.off_image_url = off.image_url
+                await _assign_categories(db, product, categories)
+                enriched += 1
+
+            if not gemini_failed:
+                product.off_synced_at = now
+
+    await db.flush()
+    return enriched, errors, gemini_failed
+
+
 async def enrich_products(
     db: AsyncSession,
     products: list[Product],
@@ -59,71 +132,18 @@ async def enrich_products(
     if not pending:
         return EnrichmentResult(processed=0, enriched=0, not_found=0, skipped=skipped)
 
-    # Step 1: Search OFF for each product (spaced to stay within rate limit)
-    all_candidates: dict[str, list[OFFCandidate]] = {}
-    async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as http_client:
-        for i, product in enumerate(pending):
-            if i > 0:
-                await asyncio.sleep(REQUEST_DELAY)
-            candidates = await search_products(product.name, client=http_client)
-            if candidates:
-                all_candidates[product.name] = candidates
+    keys = {p: f"{p.name} ({supermarket_hint})" if supermarket_hint else p.name for p in pending}
+    async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
+        searched, errored = await _search_candidates(pending, client)
+        enriched, errors, gemini_failed = await _match_and_apply(db, searched, keys, client)
 
-    # Products with no OFF results at all — mark synced, no match
-    products_without_candidates = [p for p in pending if p.name not in all_candidates]
-    now = datetime.datetime.now(datetime.UTC)
-    for product in products_without_candidates:
-        product.off_synced_at = now
-
-    if not all_candidates:
-        await db.flush()
-        return EnrichmentResult(
-            processed=len(pending),
-            enriched=0,
-            not_found=len(pending),
-            skipped=skipped,
-        )
-
-    # Step 2: Ask Gemini to match
-    gemini_input: dict[str, list[OFFCandidate]] = {}
-    for product in pending:
-        if product.name in all_candidates:
-            key = f"{product.name} ({supermarket_hint})" if supermarket_hint else product.name
-            gemini_input[key] = all_candidates[product.name]
-
-    matches = await match_products_with_off(gemini_input)
-    failed = len(matches) == 0 and len(gemini_input) > 0
-
-    # Step 3: Apply matches
-    enriched = 0
-    candidates_flat = {c.code: c for candidates in all_candidates.values() for c in candidates}
-
-    for product in pending:
-        if product.name not in all_candidates:
-            continue  # Already handled above
-
-        key = f"{product.name} ({supermarket_hint})" if supermarket_hint else product.name
-        matched_code = matches.get(key)
-
-        if matched_code and matched_code in candidates_flat:
-            off = candidates_flat[matched_code]
-            product.off_code = off.code
-            product.off_name = off.product_name
-            product.off_image_url = off.image_url
-            await _assign_categories(db, product, off.categories)
-            enriched += 1
-
-        if not failed:
-            product.off_synced_at = now
-
-    await db.flush()
-
+    errors += len(errored)
     return EnrichmentResult(
         processed=len(pending),
         enriched=enriched,
-        not_found=len(pending) - enriched,
+        not_found=len(pending) - enriched - errors,
         skipped=skipped,
-        failed=failed,
+        failed=gemini_failed or errors > 0,
     )
 
 
@@ -156,60 +176,21 @@ async def enrich_pending(
         else:
             product_supermarkets[product.name] = None
 
-    # Build candidates with per-product supermarket context
-    all_candidates: dict[str, list[OFFCandidate]] = {}
-    pending_with_candidates: list[Product] = []
-    now = datetime.datetime.now(datetime.UTC)
+    keys = {
+        p: f"{p.name} ({sm})" if (sm := product_supermarkets.get(p.name)) else p.name
+        for p in products
+    }
+    async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
+        searched, errored = await _search_candidates(products, client)
+        enriched, errors, gemini_failed = await _match_and_apply(db, searched, keys, client)
 
-    async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as http_client:
-        for i, product in enumerate(products):
-            if i > 0:
-                await asyncio.sleep(REQUEST_DELAY)
-            candidates = await search_products(product.name, client=http_client)
-            if candidates:
-                sm = product_supermarkets.get(product.name)
-                key = f"{product.name} ({sm})" if sm else product.name
-                all_candidates[key] = candidates
-                pending_with_candidates.append(product)
-            else:
-                product.off_synced_at = now
-
-    if not all_candidates:
-        await db.flush()
-        return EnrichmentResult(
-            processed=len(products), enriched=0, not_found=len(products), skipped=0
-        )
-
-    matches = await match_products_with_off(all_candidates)
-    failed = len(matches) == 0 and len(all_candidates) > 0
-
-    enriched = 0
-    candidates_flat = {c.code: c for cands in all_candidates.values() for c in cands}
-
-    for product in pending_with_candidates:
-        sm = product_supermarkets.get(product.name)
-        key = f"{product.name} ({sm})" if sm else product.name
-        matched_code = matches.get(key)
-
-        if matched_code and matched_code in candidates_flat:
-            off = candidates_flat[matched_code]
-            product.off_code = off.code
-            product.off_name = off.product_name
-            product.off_image_url = off.image_url
-            await _assign_categories(db, product, off.categories)
-            enriched += 1
-
-        if not failed:
-            product.off_synced_at = now
-
-    await db.flush()
-
+    errors += len(errored)
     return EnrichmentResult(
         processed=len(products),
         enriched=enriched,
-        not_found=len(products) - enriched,
+        not_found=len(products) - enriched - errors,
         skipped=0,
-        failed=failed,
+        failed=gemini_failed or errors > 0,
     )
 
 

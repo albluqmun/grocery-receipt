@@ -2,6 +2,7 @@ import json
 import logging
 import re
 
+import httpx
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError as GeminiAPIError
@@ -56,7 +57,14 @@ _client: genai.Client | None = None
 def _get_client() -> genai.Client:
     global _client
     if _client is None:
-        _client = genai.Client(api_key=settings.gemini_api_key)
+        # Without an explicit timeout a stalled request hangs forever
+        _client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(
+                timeout=settings.gemini_timeout_seconds * 1000,
+                retry_options=types.HttpRetryOptions(attempts=2),
+            ),
+        )
     return _client
 
 
@@ -165,7 +173,7 @@ async def match_products_with_off(
             ),
         )
         parsed = json.loads(response.text)
-    except GeminiAPIError:
+    except (GeminiAPIError, httpx.HTTPError):
         logger.warning("Gemini API error during OFF matching", exc_info=True)
         return {}
     except (json.JSONDecodeError, ValueError):

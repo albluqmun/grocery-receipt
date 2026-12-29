@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     google_drive_credentials_path: str = ""
     google_drive_folder_id: str = ""
     gemini_batch_limit: int = 0
+    gemini_timeout_seconds: int = 60
     api_key: str = ""
     cors_origins: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024

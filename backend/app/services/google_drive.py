@@ -2,6 +2,7 @@ import asyncio
 import io
 import logging
 
+import httpx
 from google.genai.errors import APIError as GeminiAPIError
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
@@ -186,9 +187,13 @@ async def sync_drive_folder(db: AsyncSession) -> DriveSyncResponse:
             # Savepoint per file: a failure rolls back only this file's partial writes
             async with db.begin_nested():
                 result = await _process_single_file(db, df)
-        except GeminiAPIError as exc:
+        except (GeminiAPIError, httpx.HTTPError) as exc:
             logger.exception("Gemini API error for '%s' (id=%s)", df.name, df.id)
-            error_code = SyncErrorCode.RATE_LIMIT if exc.code == 429 else SyncErrorCode.GEMINI_ERROR
+            error_code = (
+                SyncErrorCode.RATE_LIMIT
+                if getattr(exc, "code", None) == 429
+                else SyncErrorCode.GEMINI_ERROR
+            )
             result = DriveSyncFileResult(
                 file_name=df.name,
                 status=SyncFileStatus.ERROR,
@@ -212,6 +217,9 @@ async def sync_drive_folder(db: AsyncSession) -> DriveSyncResponse:
                 error_detail="Error inesperado al procesar el ticket",
             )
         results.append(result)
+        # Deliberate exception to "services never commit": a sync takes minutes, and a
+        # hang or restart must not roll back the files already processed (and paid for).
+        await db.commit()
 
     return DriveSyncResponse.from_results(
         files_found=len(drive_files), results=results, files_skipped=files_skipped

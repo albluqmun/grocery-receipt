@@ -3,6 +3,7 @@ import uuid
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -17,8 +18,20 @@ from app.models.ticket import Ticket
 from app.schemas.enrichment import EnrichmentResult, OFFCandidate
 from app.services.enrichment import enrich_pending, enrich_products, reset_failed_enrichments
 from app.services.gemini import match_products_with_off
-from app.services.openfoodfacts import _simplify_search_terms, search_products
+from app.services.openfoodfacts import (
+    OFFError,
+    _simplify_search_terms,
+    fetch_categories,
+    search_products,
+)
 from tests.conftest import make_extracted_receipt, unique_pdf
+
+
+@pytest.fixture(autouse=True)
+def mock_categories():
+    with patch("app.services.enrichment.fetch_categories", new_callable=AsyncMock) as m:
+        m.return_value = ["Cacahuetes", "Frutos secos"]
+        yield m
 
 
 @pytest.fixture(autouse=True)
@@ -35,24 +48,28 @@ def _fake_api_key():
 
 
 def _off_api_response(products: list[dict]) -> dict:
-    """Build a mock OFF API JSON response."""
-    return {"count": len(products), "products": products}
+    """Build a mock Search-a-licious JSON response."""
+    return {"count": len(products), "hits": products}
 
 
 def _off_product(
     code: str = "8480000340313",
     product_name: str = "Cacahuete tostado 0% sal",
-    categories: str = "Cacahuetes,en:Peanuts,pt:Amendoins",
     image_url: str = "https://images.openfoodfacts.org/example.jpg",
-    stores: str = "Mercadona",
 ) -> dict:
-    return {
-        "code": code,
-        "product_name": product_name,
-        "categories": categories,
-        "image_url": image_url,
-        "stores": stores,
-    }
+    return {"code": code, "product_name": product_name, "image_url": image_url}
+
+
+def _response(payload: dict, status_code: int = 200) -> MagicMock:
+    response = MagicMock(status_code=status_code)
+    response.json.return_value = payload
+    return response
+
+
+def _off_client(*responses) -> AsyncMock:
+    client = AsyncMock()
+    client.get = AsyncMock(side_effect=list(responses))
+    return client
 
 
 async def _create_product(db: AsyncSession, name: str = "CACAHUETE SIN SAL") -> Product:
@@ -131,6 +148,13 @@ class TestSimplifySearchTerms:
     def test_removes_weight_with_decimals(self):
         assert _simplify_search_terms("JAMON SERRANO 0,5 KG") == "jamon serrano"
 
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [("SALMOREJO PACK-3", "salmorejo"), ("SALCHICHAS PACK 4", "salchichas")],
+    )
+    def test_removes_pack_size(self, name: str, expected: str):
+        assert _simplify_search_terms(name) == expected
+
     def test_returns_none_for_short_result(self):
         assert _simplify_search_terms("1L") is None
 
@@ -141,103 +165,84 @@ class TestSimplifySearchTerms:
 
 
 class TestSearchProducts:
-    @patch("app.services.openfoodfacts.httpx.AsyncClient")
-    async def test_returns_candidates(self, mock_client_cls: MagicMock):
-        mock_response = MagicMock()
-        mock_response.json.return_value = _off_api_response([_off_product()])
-        mock_response.raise_for_status = MagicMock()
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client_cls.return_value = mock_client
+    async def test_returns_candidates(self):
+        client = _off_client(_response(_off_api_response([_off_product()])))
 
-        result = await search_products("cacahuete sin sal")
+        result = await search_products("cacahuete", client=client)
 
-        assert len(result) == 1
-        assert isinstance(result[0], OFFCandidate)
-        assert result[0].code == "8480000340313"
-        assert result[0].product_name == "Cacahuete tostado 0% sal"
+        assert result == [
+            OFFCandidate(
+                code="8480000340313",
+                product_name="Cacahuete tostado 0% sal",
+                image_url="https://images.openfoodfacts.org/example.jpg",
+            )
+        ]
+        assert client.get.call_args.args[0] == "https://search.openfoodfacts.org/search"
 
-    @patch("app.services.openfoodfacts.httpx.AsyncClient")
-    async def test_filters_non_spanish_categories(self, mock_client_cls: MagicMock):
-        mock_response = MagicMock()
-        cats = "Cacahuetes,Frutos secos,en:Peanuts,pt:Amendoins,fr:Arachides"
-        mock_response.json.return_value = _off_api_response([_off_product(categories=cats)])
-        mock_response.raise_for_status = MagicMock()
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client_cls.return_value = mock_client
+    async def test_prefers_spanish_product_name(self):
+        hit = {"code": "1", "product_name": "Peanuts", "product_name_es": "Cacahuetes"}
+        client = _off_client(_response(_off_api_response([hit])))
 
-        result = await search_products("cacahuete")
+        result = await search_products("cacahuete", client=client)
 
-        assert result[0].categories == "Cacahuetes,Frutos secos"
+        assert result[0].product_name == "Cacahuetes"
 
-    @patch("app.services.openfoodfacts.httpx.AsyncClient")
-    async def test_returns_empty_on_api_error(self, mock_client_cls: MagicMock):
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(side_effect=Exception("Connection refused"))
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client_cls.return_value = mock_client
+    async def test_query_has_no_lucene_syntax(self):
+        client = _off_client(_response(_off_api_response([_off_product()])))
 
-        result = await search_products("cacahuete")
+        await search_products('PAN (NOT) B.CIERRA: 0% "X"', client=client)
 
-        assert result == []
+        assert client.get.call_args.kwargs["params"]["q"] == "pan not b cierra 0 x"
 
-    @patch("app.services.openfoodfacts.httpx.AsyncClient")
-    async def test_returns_empty_when_no_products(self, mock_client_cls: MagicMock):
-        mock_response = MagicMock()
-        mock_response.json.return_value = _off_api_response([])
-        mock_response.raise_for_status = MagicMock()
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client_cls.return_value = mock_client
+    async def test_returns_empty_when_no_products(self):
+        client = _off_client(_response(_off_api_response([])))
 
-        result = await search_products("xyznonexistent")
+        assert await search_products("xyznonexistent", client=client) == []
 
-        assert result == []
+    async def test_falls_back_to_simplified_search(self):
+        client = _off_client(
+            _response(_off_api_response([])),
+            _response(_off_api_response([_off_product()])),
+        )
 
-    @patch("app.services.openfoodfacts.httpx.AsyncClient")
-    async def test_falls_back_to_simplified_search(self, mock_client_cls: MagicMock):
-        empty_response = MagicMock()
-        empty_response.json.return_value = _off_api_response([])
-        empty_response.raise_for_status = MagicMock()
-        empty_response.status_code = 200
-
-        full_response = MagicMock()
-        full_response.json.return_value = _off_api_response([_off_product()])
-        full_response.raise_for_status = MagicMock()
-        full_response.status_code = 200
-
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(side_effect=[empty_response, full_response])
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client_cls.return_value = mock_client
-
-        result = await search_products("CACAHUETE TOSTADO 0% SAL 200G")
+        result = await search_products("CACAHUETE TOSTADO 0% SAL 200G", client=client)
 
         assert len(result) == 1
-        assert mock_client.get.call_count == 2
+        assert client.get.call_count == 2
 
-    async def test_uses_provided_client(self):
-        mock_response = MagicMock()
-        mock_response.json.return_value = _off_api_response([_off_product()])
-        mock_response.raise_for_status = MagicMock()
-        mock_response.status_code = 200
+    async def test_raises_on_transport_error(self):
+        client = _off_client(httpx.ConnectError("refused"))
 
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
+        with pytest.raises(OFFError):
+            await search_products("cacahuete", client=client)
 
-        result = await search_products("cacahuete", client=mock_client)
+    async def test_raises_on_http_error(self):
+        client = _off_client(_response({}, status_code=400))
 
-        assert len(result) == 1
-        mock_client.get.assert_called_once()
+        with pytest.raises(OFFError):
+            await search_products("cacahuete", client=client)
+
+    @patch("app.services.openfoodfacts.asyncio.sleep", new_callable=AsyncMock)
+    async def test_raises_when_retries_are_exhausted(self, _sleep: AsyncMock):
+        client = _off_client(*[_response({}, status_code=503)] * 3)
+
+        with pytest.raises(OFFError):
+            await search_products("cacahuete", client=client)
+
+        assert client.get.call_count == 3
+
+
+class TestFetchCategories:
+    async def test_returns_spanish_categories(self):
+        payload = {"product": {"categories_tags_es": ["Sopas", "en:salmorejo", "Sopas frías"]}}
+        client = _off_client(_response(payload))
+
+        assert await fetch_categories("848", client) == ["Sopas", "Sopas frías"]
+
+    async def test_product_without_categories(self):
+        client = _off_client(_response({"product": {}}))
+
+        assert await fetch_categories("848", client) == []
 
 
 # ---------------------------------------------------------------------------
@@ -259,7 +264,6 @@ class TestMatchProductsWithOff:
                 OFFCandidate(
                     code="8480000340313",
                     product_name="Cacahuete tostado 0% sal",
-                    categories="Cacahuetes",
                     image_url="https://example.com/img.jpg",
                 ),
             ],
@@ -267,7 +271,6 @@ class TestMatchProductsWithOff:
                 OFFCandidate(
                     code="8480000999999",
                     product_name="Filete de ternera",
-                    categories="Carnes",
                     image_url=None,
                 ),
             ],
@@ -326,7 +329,6 @@ class TestEnrichProducts:
             OFFCandidate(
                 code="8480000340313",
                 product_name="Cacahuete tostado 0% sal",
-                categories="Cacahuetes,Frutos secos",
                 image_url="https://images.openfoodfacts.org/example.jpg",
             ),
         ]
@@ -422,7 +424,6 @@ class TestEnrichProducts:
             OFFCandidate(
                 code="8480000340313",
                 product_name="Cacahuete tostado 0% sal",
-                categories="Cacahuetes,Frutos secos",
                 image_url="https://example.com/img.jpg",
             ),
         ]
@@ -458,7 +459,6 @@ class TestEnrichProducts:
             OFFCandidate(
                 code="8480000340313",
                 product_name="Cacahuete tostado 0% sal",
-                categories="Cacahuetes,Frutos secos",
             ),
         ]
         mock_match.return_value = {"CACAHUETE SIN SAL": "8480000340313"}
@@ -475,6 +475,60 @@ class TestEnrichProducts:
         assert any(c.id == existing_cat.id for c in product.categories)
 
 
+class TestOffFailures:
+    """An OFF outage must not mark products as synced."""
+
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_search_error_leaves_product_pending(
+        self, mock_search: AsyncMock, mock_match: AsyncMock, db_session: AsyncSession
+    ):
+        product = await _create_product(db_session)
+        mock_search.side_effect = OFFError("503")
+
+        result = await enrich_products(db_session, [product])
+
+        assert product.off_synced_at is None
+        assert result.failed is True
+        assert result.not_found == 0
+        mock_match.assert_not_called()
+
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_search_error_in_pending_batch(
+        self, mock_search: AsyncMock, mock_match: AsyncMock, db_session: AsyncSession
+    ):
+        product = await _create_product_with_ticket(db_session)
+        mock_search.side_effect = OFFError("503")
+
+        result = await enrich_pending(db_session)
+
+        assert product.off_synced_at is None
+        assert result.failed is True
+        assert result.not_found == 0
+
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_category_error_leaves_product_pending(
+        self,
+        mock_search: AsyncMock,
+        mock_match: AsyncMock,
+        db_session: AsyncSession,
+        mock_categories: AsyncMock,
+    ):
+        product = await _create_product(db_session)
+        mock_search.return_value = [OFFCandidate(code="848", product_name="Cacahuete")]
+        mock_match.return_value = {"CACAHUETE SIN SAL": "848"}
+        mock_categories.side_effect = OFFError("503")
+
+        result = await enrich_products(db_session, [product])
+
+        assert product.off_code is None
+        assert product.off_synced_at is None
+        assert result.enriched == 0
+        assert result.failed is True
+
+
 class TestEnrichPending:
     @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
     @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
@@ -487,7 +541,6 @@ class TestEnrichPending:
             OFFCandidate(
                 code="8480000340313",
                 product_name="Cacahuete tostado 0% sal",
-                categories="Cacahuetes",
                 image_url="https://example.com/img.jpg",
             ),
         ]

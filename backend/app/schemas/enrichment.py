@@ -6,7 +6,6 @@ class OFFCandidate(BaseModel):
 
     code: str
     product_name: str
-    categories: str | None = None
     image_url: str | None = None
 
 
