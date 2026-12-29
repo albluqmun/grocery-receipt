@@ -357,3 +357,58 @@ async def test_sync_gemini_error_does_not_leak_message(
 
     detail = resp.json()["results"][0]["error_detail"]
     assert "internal secret detail" not in detail
+
+
+@patch(f"{_SVC}.extract_receipt_from_pdf", new_callable=AsyncMock)
+@patch(f"{_SVC}.download_file", new_callable=AsyncMock)
+@patch(f"{_SVC}.list_pdf_files", new_callable=AsyncMock)
+async def test_sync_oversized_file_does_not_use_batch_slot(
+    mock_list: AsyncMock,
+    mock_download: AsyncMock,
+    mock_extract: AsyncMock,
+    client: AsyncClient,
+    monkeypatch,
+):
+    """An oversized file older than the rest must not starve the batch."""
+    monkeypatch.setattr(settings, "gemini_batch_limit", 1)
+    monkeypatch.setattr(settings, "max_upload_bytes", 1000)
+    mock_list.return_value = [
+        DriveFile(id="drive-3", name="ticket3.pdf", size=100),
+        DriveFile(id="drive-2", name="ticket2.pdf", size=100),
+        DriveFile(id="drive-big", name="big.pdf", size=1001),
+    ]
+    mock_download.return_value = unique_pdf()
+    mock_extract.return_value = make_extracted_receipt()
+
+    resp = await client.post(f"{BASE}/sync")
+
+    body = resp.json()
+    assert body["files_processed"] == 1
+    assert body["files_skipped"] == 2  # big.pdf + ticket3.pdf (over the batch limit)
+    assert {r["file_name"]: r["status"] for r in body["results"]} == {
+        "big.pdf": "skipped",
+        "ticket2.pdf": "processed",
+    }
+    mock_download.assert_awaited_once_with("drive-2")
+
+
+@patch(f"{_SVC}.extract_receipt_from_pdf", new_callable=AsyncMock)
+@patch(f"{_SVC}.download_file", new_callable=AsyncMock)
+@patch(f"{_SVC}.list_pdf_files", new_callable=AsyncMock)
+async def test_sync_honours_raised_size_limit(
+    mock_list: AsyncMock,
+    mock_download: AsyncMock,
+    mock_extract: AsyncMock,
+    client: AsyncClient,
+    monkeypatch,
+):
+    """Raising max_upload_bytes above 10 MB lets bigger PDFs through."""
+    monkeypatch.setattr(settings, "max_upload_bytes", 12 * 1024 * 1024)
+    content = unique_pdf() + b"x" * (11 * 1024 * 1024)
+    mock_list.return_value = [DriveFile(id="drive-1", name="ticket1.pdf", size=len(content))]
+    mock_download.return_value = content
+    mock_extract.return_value = make_extracted_receipt()
+
+    resp = await client.post(f"{BASE}/sync")
+
+    assert resp.json()["files_processed"] == 1

@@ -21,15 +21,14 @@ from app.services.gemini import ReceiptParseError
 
 logger = logging.getLogger(__name__)
 
-MAX_PDF_SIZE = 10 * 1024 * 1024  # 10 MB
-
 
 def validate_pdf_bytes(pdf_bytes: bytes) -> str | None:
-    """Return an error message if pdf_bytes is not a valid PDF, or None if OK."""
+    """Return an error message if pdf_bytes is not a valid PDF, or None if OK.
+
+    Size is checked by the callers against settings.max_upload_bytes.
+    """
     if not pdf_bytes.startswith(b"%PDF"):
         return "El archivo no es un PDF válido"
-    if len(pdf_bytes) > MAX_PDF_SIZE:
-        return "El archivo excede el tamaño máximo de 10 MB"
     return None
 
 

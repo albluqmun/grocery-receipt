@@ -108,12 +108,9 @@ def _too_large_result(df: DriveFile, max_bytes: int) -> DriveSyncFileResult:
 
 async def _process_single_file(db: AsyncSession, df: DriveFile) -> DriveSyncFileResult:
     """Download, validate, extract, and persist a single Drive PDF."""
-    max_bytes = settings.max_upload_bytes
-    if df.size is not None and df.size > max_bytes:
-        logger.warning("Skipping '%s' (id=%s): %d bytes exceeds limit", df.name, df.id, df.size)
-        return _too_large_result(df, max_bytes)
-
     pdf_bytes = await download_file(df.id)
+    # Drive may not report the size up front, so check the actual content too
+    max_bytes = settings.max_upload_bytes
     if len(pdf_bytes) > max_bytes:
         return _too_large_result(df, max_bytes)
 
@@ -160,6 +157,18 @@ async def sync_drive_folder(db: AsyncSession) -> DriveSyncResponse:
     # Process oldest first so invoice_number dedup catches the earliest ticket
     pending.reverse()
 
+    # Set oversized files aside first so they never use up batch slots
+    max_bytes = settings.max_upload_bytes
+    results: list[DriveSyncFileResult] = []
+    processable: list[DriveFile] = []
+    for df in pending:
+        if df.size is not None and df.size > max_bytes:
+            logger.warning("Skipping '%s' (id=%s): %d bytes exceeds limit", df.name, df.id, df.size)
+            results.append(_too_large_result(df, max_bytes))
+        else:
+            processable.append(df)
+    pending = processable
+
     # Apply batch limit (0 = unlimited)
     files_skipped = 0
     if settings.gemini_batch_limit > 0 and len(pending) > settings.gemini_batch_limit:
@@ -172,7 +181,6 @@ async def sync_drive_folder(db: AsyncSession) -> DriveSyncResponse:
             files_skipped,
         )
 
-    results: list[DriveSyncFileResult] = []
     for df in pending:
         try:
             # Savepoint per file: a failure rolls back only this file's partial writes
