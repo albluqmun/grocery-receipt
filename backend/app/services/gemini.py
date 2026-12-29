@@ -127,6 +127,15 @@ MATCHING_PROMPT_TEMPLATE = (
     "to Open Food Facts product entries.\n\n"
     "For each product below, choose the BEST matching Open Food Facts candidate "
     "or respond with null if none is a good match.\n"
+    "Matching rules:\n"
+    "- It must be the same kind of product. Variants that change the product "
+    "(wholemeal, lactose free, cocoa percentage...) must match.\n"
+    "- A single unit and a pack are different products. Reject a candidate whose "
+    "quantity shows a different size or pack than the receipt name states.\n"
+    "- A candidate with no quantity counts as size-compatible: when the product is the "
+    "same kind, you MUST choose it rather than answer null, even if the receipt name "
+    "says PACK, PK or a number of units.\n"
+    "- If the receipt name states no size, any size is acceptable.\n"
     "{supermarket_hint}\n"
     "Respond ONLY with a JSON object mapping each product name to the chosen "
     "EAN code (string) or null. Example: "
@@ -153,7 +162,12 @@ async def match_products_with_off(
     lines = []
     for i, (name, options) in enumerate(candidates.items(), 1):
         options_str = ", ".join(
-            f'{{"code": "{o.code}", "name": "{o.product_name}"}}' for o in options
+            json.dumps(
+                {"code": o.code, "name": o.product_name}
+                | ({"quantity": o.quantity} if o.quantity else {}),
+                ensure_ascii=False,
+            )
+            for o in options
         )
         lines.append(f"{i}. {name} -> [{options_str}]")
 

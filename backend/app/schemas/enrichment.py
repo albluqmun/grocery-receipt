@@ -7,6 +7,7 @@ class OFFCandidate(BaseModel):
     code: str
     product_name: str
     image_url: str | None = None
+    quantity: str | None = None
 
 
 class EnrichmentResult(BaseModel):

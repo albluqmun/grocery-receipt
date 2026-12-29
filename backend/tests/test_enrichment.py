@@ -187,6 +187,15 @@ class TestSearchProducts:
 
         assert result[0].product_name == "Cacahuetes"
 
+    async def test_returns_package_quantity(self):
+        hit = {"code": "1", "product_name": "Salmorejo", "quantity": "1 l"}
+        client = _off_client(_response(_off_api_response([hit])))
+
+        result = await search_products("salmorejo", client=client)
+
+        assert result[0].quantity == "1 l"
+        assert "quantity" in client.get.call_args.kwargs["params"]["fields"].split(",")
+
     async def test_query_has_no_lucene_syntax(self):
         client = _off_client(_response(_off_api_response([_off_product()])))
 
@@ -233,6 +242,11 @@ class TestSearchProducts:
 
 
 class TestFetchCategories:
+    async def test_unknown_product_has_no_categories(self):
+        client = _off_client(_response({}, status_code=404))
+
+        assert await fetch_categories("848", client) == []
+
     async def test_returns_spanish_categories(self):
         payload = {"product": {"categories_tags_es": ["Sopas", "en:salmorejo", "Sopas frías"]}}
         client = _off_client(_response(payload))
@@ -303,6 +317,25 @@ class TestMatchProductsWithOff:
         result = await match_products_with_off(candidates, supermarket_name="MERCADONA")
 
         assert result == {}
+
+    @patch("app.services.gemini._get_client")
+    async def test_prompt_states_quantities_and_size_rules(self, mock_get_client: MagicMock):
+        generate = AsyncMock(return_value=MagicMock(text="{}"))
+        mock_get_client.return_value.aio.models.generate_content = generate
+        candidates = {
+            "SALCHICHAS PACK-4": [
+                OFFCandidate(code="1", product_name='Salchichas "XL"', quantity="140 g"),
+                OFFCandidate(code="2", product_name="Salchichas"),
+            ]
+        }
+
+        await match_products_with_off(candidates)
+
+        prompt = generate.call_args.kwargs["contents"][0]
+        assert '{"code": "1", "name": "Salchichas \\"XL\\"", "quantity": "140 g"}' in prompt
+        assert '{"code": "2", "name": "Salchichas"}' in prompt
+        assert "different size or pack" in prompt
+        assert "no quantity" in prompt
 
     @patch("app.services.gemini._get_client")
     async def test_handles_empty_candidates(self, mock_get_client: MagicMock):

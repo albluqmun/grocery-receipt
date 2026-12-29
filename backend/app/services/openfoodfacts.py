@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 OFF_SEARCH_URL = "https://search.openfoodfacts.org/search"
 # Search-a-licious only returns English category tags; the product API translates them
 OFF_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product"
-OFF_SEARCH_FIELDS = "code,product_name,product_name_es,image_url"
+OFF_SEARCH_FIELDS = "code,product_name,product_name_es,image_url,quantity"
 OFF_USER_AGENT = "GroceryReceiptTracker/1.0 (github.com/albluqmun/grocery-receipt)"
 OFF_TIMEOUT = 10.0
 _UNTRANSLATED_PREFIX_RE = re.compile(r"^[a-z]{2}:")
@@ -33,6 +33,10 @@ _STANDALONE_NUM_RE = re.compile(r"\b\d+[.,]?\d*\b")
 
 class OFFError(Exception):
     """Open Food Facts could not answer (as opposed to answering with no results)."""
+
+
+class OFFNotFoundError(OFFError):
+    """Open Food Facts answered that the resource does not exist."""
 
 
 def _simplify_search_terms(name: str) -> str | None:
@@ -63,6 +67,8 @@ async def _get_json(url: str, params: dict, client: httpx.AsyncClient) -> dict:
         try:
             response = await client.get(url, params=params, headers=headers)
             if response.status_code not in _RETRY_STATUSES:
+                if response.status_code == 404:
+                    raise OFFNotFoundError(f"HTTP 404 from {url}")
                 if response.status_code != 200:
                     raise OFFError(f"HTTP {response.status_code} from {url}")
                 return response.json()
@@ -101,7 +107,12 @@ async def _do_search(
         raise OFFError(f"Unexpected search response: {data.get('errors')}")
 
     return [
-        OFFCandidate(code=hit["code"], product_name=name, image_url=hit.get("image_url"))
+        OFFCandidate(
+            code=hit["code"],
+            product_name=name,
+            image_url=hit.get("image_url"),
+            quantity=hit.get("quantity"),
+        )
         for hit in data["hits"]
         if hit.get("code") and (name := hit.get("product_name_es") or hit.get("product_name"))
     ]
@@ -135,8 +146,12 @@ async def search_products(
 
 async def fetch_categories(code: str, client: httpx.AsyncClient) -> list[str]:
     """Return the Spanish category names of a product. Raises OFFError on failure."""
-    data = await _get_json(
-        f"{OFF_PRODUCT_URL}/{code}", {"fields": "categories_tags_es", "lc": "es"}, client
-    )
+    try:
+        data = await _get_json(
+            f"{OFF_PRODUCT_URL}/{code}", {"fields": "categories_tags_es", "lc": "es"}, client
+        )
+    except OFFNotFoundError:
+        # The search index can list products the product API no longer has
+        return []
     names = data.get("product", {}).get("categories_tags_es", [])
     return [name for name in names if not _UNTRANSLATED_PREFIX_RE.match(name)]
