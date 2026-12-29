@@ -74,8 +74,13 @@ async def _find_by_invoice_number(db: AsyncSession, invoice_number: str) -> Tick
 async def _find_or_create_supermarket(
     db: AsyncSession, name: str, locality: str | None
 ) -> Supermarket:
-    result = await db.execute(select(Supermarket).where(Supermarket.name == name))
-    existing = result.scalar_one_or_none()
+    """Find or create the store of a chain in a locality."""
+    # Receipts of the same store print it both as "Tomares" and "TOMARES"
+    locality = " ".join(locality.split()).upper() or None if locality else None
+    stmt = select(Supermarket).where(
+        Supermarket.name == name, Supermarket.locality.is_not_distinct_from(locality)
+    )
+    existing = await db.scalar(stmt)
     if existing:
         return existing
     try:
@@ -84,9 +89,8 @@ async def _find_or_create_supermarket(
                 db, SupermarketCreate(name=name, locality=locality)
             )
     except IntegrityError:
-        # Lost a race against a concurrent insert of the same name
-        result = await db.execute(select(Supermarket).where(Supermarket.name == name))
-        existing = result.scalar_one_or_none()
+        # Lost a race against a concurrent insert of the same store
+        existing = await db.scalar(stmt)
         if existing is None:
             raise
         return existing

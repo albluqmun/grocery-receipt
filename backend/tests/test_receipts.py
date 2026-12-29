@@ -108,6 +108,26 @@ async def test_upload_missing_api_key(client: AsyncClient):
 
 
 @patch("app.api.tickets.extract_receipt_from_pdf", new_callable=AsyncMock)
+async def test_upload_keeps_one_supermarket_per_locality(
+    mock_extract: AsyncMock, client: AsyncClient, db_session: AsyncSession
+):
+    for locality in ("Tomares", "SAN JUAN DE AZNALFARACHE", "TOMARES ", None, None):
+        receipt = make_extracted_receipt()
+        receipt.supermarket_locality = locality
+        mock_extract.return_value = receipt
+        resp = await client.post(f"{BASE}/upload", files=_pdf_upload())
+        assert resp.json()["supermarket"] == "MERCADONA"
+
+    stores = (await db_session.execute(select(Supermarket.name, Supermarket.locality))).all()
+    assert len(stores) == 3
+    assert set(stores) == {
+        ("MERCADONA", "TOMARES"),
+        ("MERCADONA", "SAN JUAN DE AZNALFARACHE"),
+        ("MERCADONA", None),
+    }
+
+
+@patch("app.api.tickets.extract_receipt_from_pdf", new_callable=AsyncMock)
 async def test_upload_reuses_existing_supermarket(
     mock_extract: AsyncMock, client: AsyncClient, db_session: AsyncSession
 ):
