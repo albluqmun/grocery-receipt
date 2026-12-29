@@ -23,6 +23,8 @@ _RETRY_STATUSES = {429, 502, 503, 504}
 REQUEST_DELAY = 6.0
 # Minimum delay between product reads (OFF limit: 15 req/min)
 PRODUCT_READ_DELAY = 4.0
+# Shorter fragments ("ch", "b") would return unrelated products
+_MIN_QUERY_LENGTH = 3
 
 # Regexes for name simplification
 _PACK_RE = re.compile(r"\bpack[\s-]*\d+\b", re.IGNORECASE)
@@ -89,11 +91,28 @@ async def _get_json(url: str, params: dict, client: httpx.AsyncClient) -> dict:
     raise OFFError(f"Max retries exhausted for {url}")
 
 
+def _to_query(search_terms: str) -> str:
+    """The query is parsed as Lucene: drop punctuation and lowercase AND/OR/NOT."""
+    return " ".join(re.sub(r"[^\w\s]", " ", search_terms.lower()).split())
+
+
+def _fallback_queries(name: str) -> list[str]:
+    """Progressively broader queries for a name that found nothing.
+
+    The search needs every word to match, and receipt names carry abbreviations and
+    packaging words ("P6", "BRICK"), so drop words from the end one at a time.
+    """
+    simplified = _simplify_search_terms(name)
+    words = (simplified or name).split()
+    candidates = [simplified or ""] + [" ".join(words[:n]) for n in range(len(words) - 1, 0, -1)]
+    queries = [q for c in candidates if len(q := _to_query(c)) >= _MIN_QUERY_LENGTH]
+    return [q for q in dict.fromkeys(queries) if q != _to_query(name)]
+
+
 async def _do_search(
     search_terms: str, max_results: int, client: httpx.AsyncClient
 ) -> list[OFFCandidate]:
-    # The query is parsed as Lucene: drop punctuation and lowercase AND/OR/NOT
-    query = " ".join(re.sub(r"[^\w\s]", " ", search_terms.lower()).split())
+    query = _to_query(search_terms)
     if not query:
         return []
     params = {
@@ -125,7 +144,7 @@ async def search_products(
 ) -> list[OFFCandidate]:
     """Search Open Food Facts for product candidates.
 
-    Tries the original name first; if no results, retries with simplified terms.
+    Tries the original name first; while there are no results, retries with broader terms.
     Raises OFFError if OFF cannot be queried.
     """
     if client is None:
@@ -133,15 +152,13 @@ async def search_products(
             return await search_products(product_name, max_results, own_client)
 
     results = await _do_search(product_name, max_results, client)
-    if results:
-        return results
+    for query in _fallback_queries(product_name):
+        if results:
+            break
+        logger.info("OFF: retrying with '%s' (was '%s')", query, product_name)
+        results = await _do_search(query, max_results, client)
 
-    simplified = _simplify_search_terms(product_name)
-    if simplified:
-        logger.info("OFF: retrying with simplified terms '%s' (was '%s')", simplified, product_name)
-        return await _do_search(simplified, max_results, client)
-
-    return []
+    return results
 
 
 async def fetch_categories(code: str, client: httpx.AsyncClient) -> list[str]:

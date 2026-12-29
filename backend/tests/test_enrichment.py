@@ -219,6 +219,37 @@ class TestSearchProducts:
         assert len(result) == 1
         assert client.get.call_count == 2
 
+    @pytest.mark.parametrize(
+        ("name", "queries"),
+        [
+            ("LECHE SEMI P6", ["leche semi p6", "leche semi"]),
+            ("PIZZA BBQ M.FINA", ["pizza bbq m fina", "pizza bbq", "pizza"]),
+            (
+                "COLA NORMAL 1250 ML",
+                ["cola normal 1250 ml", "cola normal", "cola"],
+            ),
+        ],
+    )
+    async def test_drops_trailing_words_until_there_are_results(
+        self, name: str, queries: list[str]
+    ):
+        empty = _response(_off_api_response([]))
+        client = _off_client(
+            *[empty] * (len(queries) - 1), _response(_off_api_response([_off_product()]))
+        )
+
+        result = await search_products(name, client=client)
+
+        assert len(result) == 1
+        assert [c.kwargs["params"]["q"] for c in client.get.call_args_list] == queries
+
+    async def test_does_not_search_for_tiny_fragments(self):
+        client = _off_client(*[_response(_off_api_response([]))] * 5)
+
+        assert await search_products("CH. CABRITO", client=client) == []
+
+        assert [c.kwargs["params"]["q"] for c in client.get.call_args_list] == ["ch cabrito"]
+
     async def test_raises_on_transport_error(self):
         client = _off_client(httpx.ConnectError("refused"))
 
@@ -336,6 +367,28 @@ class TestMatchProductsWithOff:
         assert '{"code": "2", "name": "Salchichas"}' in prompt
         assert "different size or pack" in prompt
         assert "no quantity" in prompt
+
+    @patch("app.services.gemini._get_client")
+    async def test_matches_in_batches_and_keeps_those_that_succeed(
+        self, mock_get_client: MagicMock
+    ):
+        from google.genai.errors import APIError as GeminiAPIError
+
+        generate = AsyncMock(
+            side_effect=[
+                MagicMock(text='{"P0": "0"}'),
+                GeminiAPIError(code=503, response_json={}),
+                MagicMock(text='{"P20": "20"}'),
+            ]
+        )
+        mock_get_client.return_value.aio.models.generate_content = generate
+        candidates = {f"P{i}": [OFFCandidate(code=str(i), product_name=f"N{i}")] for i in range(21)}
+
+        result = await match_products_with_off(candidates)
+
+        assert result == {"P0": "0", "P20": "20"}
+        prompts = [c.kwargs["contents"][0] for c in generate.call_args_list]
+        assert [sum(f"P{i} -> [" in p for i in range(21)) for p in prompts] == [10, 10, 1]
 
     @patch("app.services.gemini._get_client")
     async def test_handles_empty_candidates(self, mock_get_client: MagicMock):
@@ -560,6 +613,26 @@ class TestOffFailures:
         assert product.off_synced_at is None
         assert result.enriched == 0
         assert result.failed is True
+
+
+class TestUnansweredMatches:
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_product_without_answer_stays_pending(
+        self, mock_search: AsyncMock, mock_match: AsyncMock, db_session: AsyncSession
+    ):
+        answered = await _create_product(db_session, "LECHE")
+        unanswered = await _create_product(db_session, "PAN")
+        mock_search.return_value = [OFFCandidate(code="1", product_name="x")]
+        mock_match.return_value = {"LECHE": None}
+
+        with patch("app.services.enrichment.asyncio.sleep", new_callable=AsyncMock):
+            result = await enrich_products(db_session, [answered, unanswered])
+
+        assert answered.off_synced_at is not None
+        assert unanswered.off_synced_at is None
+        assert result.failed is True
+        assert result.not_found == 1
 
 
 class TestEnrichPending:

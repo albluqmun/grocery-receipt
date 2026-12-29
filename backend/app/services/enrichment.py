@@ -76,10 +76,10 @@ async def _match_and_apply(
     searched: dict[Product, list[OFFCandidate]],
     keys: dict[Product, str],
     client: httpx.AsyncClient,
-) -> tuple[int, int, bool]:
+) -> tuple[int, int]:
     """Let Gemini pick a candidate per product and persist the outcome.
 
-    Returns (enriched, category fetch errors, whether the Gemini matching failed).
+    Returns (enriched, errors). Products in error stay unsynced so they are retried.
     """
     now = datetime.datetime.now(datetime.UTC)
     with_candidates = {p: c for p, c in searched.items() if c}
@@ -89,13 +89,14 @@ async def _match_and_apply(
         product.off_synced_at = now
 
     enriched = errors = fetched = 0
-    gemini_failed = False
     if with_candidates:
         matches = await match_products_with_off({keys[p]: c for p, c in with_candidates.items()})
-        gemini_failed = not matches
 
         for product, candidates in with_candidates.items():
-            code = matches.get(keys[product])
+            if keys[product] not in matches:  # Gemini failed or skipped it
+                errors += 1
+                continue
+            code = matches[keys[product]]
             off = next((c for c in candidates if c.code == code), None)
             if off:
                 if fetched:
@@ -113,11 +114,10 @@ async def _match_and_apply(
                 await _assign_categories(db, product, categories)
                 enriched += 1
 
-            if not gemini_failed:
-                product.off_synced_at = now
+            product.off_synced_at = now
 
     await db.flush()
-    return enriched, errors, gemini_failed
+    return enriched, errors
 
 
 async def enrich_products(
@@ -135,7 +135,7 @@ async def enrich_products(
     keys = {p: f"{p.name} ({supermarket_hint})" if supermarket_hint else p.name for p in pending}
     async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
         searched, errored = await _search_candidates(pending, client)
-        enriched, errors, gemini_failed = await _match_and_apply(db, searched, keys, client)
+        enriched, errors = await _match_and_apply(db, searched, keys, client)
 
     errors += len(errored)
     return EnrichmentResult(
@@ -143,7 +143,7 @@ async def enrich_products(
         enriched=enriched,
         not_found=len(pending) - enriched - errors,
         skipped=skipped,
-        failed=gemini_failed or errors > 0,
+        failed=errors > 0,
     )
 
 
@@ -182,7 +182,7 @@ async def enrich_pending(
     }
     async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
         searched, errored = await _search_candidates(products, client)
-        enriched, errors, gemini_failed = await _match_and_apply(db, searched, keys, client)
+        enriched, errors = await _match_and_apply(db, searched, keys, client)
 
     errors += len(errored)
     return EnrichmentResult(
@@ -190,7 +190,7 @@ async def enrich_pending(
         enriched=enriched,
         not_found=len(products) - enriched - errors,
         skipped=0,
-        failed=gemini_failed or errors > 0,
+        failed=errors > 0,
     )
 
 

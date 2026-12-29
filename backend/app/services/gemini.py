@@ -144,14 +144,31 @@ MATCHING_PROMPT_TEMPLATE = (
 )
 
 
+# The model leaves far more products unmatched when asked about many at once
+MATCH_BATCH_SIZE = 10
+
+
 async def match_products_with_off(
     candidates: dict[str, list[OFFCandidate]],
     supermarket_name: str | None = None,
 ) -> dict[str, str | None]:
-    """Use Gemini to select the best OFF match for each product. Returns empty dict on error."""
-    if not candidates:
-        return {}
+    """Use Gemini to select the best OFF match for each product, in batches.
 
+    Products of a failed batch are absent from the result, unlike unmatched ones (None).
+    """
+    items = list(candidates.items())
+    matches: dict[str, str | None] = {}
+    for start in range(0, len(items), MATCH_BATCH_SIZE):
+        batch = dict(items[start : start + MATCH_BATCH_SIZE])
+        matches |= await _match_batch(batch, supermarket_name)
+    return matches
+
+
+async def _match_batch(
+    candidates: dict[str, list[OFFCandidate]],
+    supermarket_name: str | None,
+) -> dict[str, str | None]:
+    """Match a single batch. Returns empty dict on error."""
     supermarket_hint = ""
     if supermarket_name:
         supermarket_hint = (
