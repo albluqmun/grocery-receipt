@@ -1,11 +1,8 @@
 """add indexes for product name, ticket date, line item lookups and OFF sync
 
 Revision ID: 0005
-Revises: 0003
+Revises: 0004
 Create Date: 2026-11-26
-
-NOTE: if the ingestion PR (0004, processed_drive_files) merges first, rebase and
-set down_revision to "0004" so there is a single head.
 """
 
 from collections.abc import Sequence
@@ -13,7 +10,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "0005"
-down_revision: str = "0003"
+down_revision: str = "0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
