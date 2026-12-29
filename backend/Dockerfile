@@ -13,7 +13,8 @@ COPY pyproject.toml ./
 RUN if [ "$INSTALL_DEV" = "true" ]; then pip install --no-cache-dir ".[dev]"; \
     else pip install --no-cache-dir .; fi
 
-RUN useradd --system --uid 1000 --no-create-home app
+RUN useradd --system --uid 1000 --no-create-home app \
+    && chown app:app /app
 
 COPY --chown=app:app . .
 
