@@ -1,6 +1,7 @@
 import logging
 import uuid
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from google.genai.errors import APIError as GeminiAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,7 +78,7 @@ async def upload_ticket(
     try:
         extracted = await extract_receipt_from_pdf(pdf_bytes)
         return await process_extracted_receipt(db, extracted, pdf_hash)
-    except GeminiAPIError as exc:
+    except (GeminiAPIError, httpx.HTTPError) as exc:
         logger.exception("Gemini API error during PDF extraction")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
