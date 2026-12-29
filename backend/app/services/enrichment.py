@@ -19,6 +19,7 @@ from app.services.openfoodfacts import (
     REQUEST_DELAY,
     OFFError,
     fetch_categories,
+    find_same_name,
     search_products,
 )
 
@@ -50,8 +51,30 @@ async def _assign_categories(db: AsyncSession, product: Product, names: list[str
     product.categories = list(existing.values())
 
 
+async def _clear_match(db: AsyncSession, product: Product) -> None:
+    """Drop the data of a previous OFF match that no longer holds."""
+    if product.off_code is None:
+        return
+    product.off_code = product.off_name = product.off_image_url = None
+    await db.refresh(product, ["categories"])
+    product.categories = []
+
+
+async def _last_supermarket(db: AsyncSession, product: Product) -> str | None:
+    """Return the supermarket of the most recent receipt with this product."""
+    stmt = (
+        select(Supermarket.name)
+        .join(Ticket, Ticket.supermarket_id == Supermarket.id)
+        .join(LineItem, LineItem.ticket_id == Ticket.id)
+        .where(LineItem.product_id == product.id)
+        .order_by(Ticket.date.desc())
+        .limit(1)
+    )
+    return await db.scalar(stmt)
+
+
 async def _search_candidates(
-    products: list[Product], client: httpx.AsyncClient
+    supermarkets: dict[Product, str | None], client: httpx.AsyncClient
 ) -> tuple[dict[Product, list[OFFCandidate]], list[Product]]:
     """Search OFF for each product, spaced to stay within the rate limit.
 
@@ -60,11 +83,11 @@ async def _search_candidates(
     """
     searched: dict[Product, list[OFFCandidate]] = {}
     errored: list[Product] = []
-    for i, product in enumerate(products):
+    for i, (product, supermarket) in enumerate(supermarkets.items()):
         if i > 0:
             await asyncio.sleep(REQUEST_DELAY)
         try:
-            searched[product] = await search_products(product.name, client=client)
+            searched[product] = await search_products(product.name, supermarket, client=client)
         except OFFError:
             logger.warning("OFF search failed for '%s', will retry later", product.name)
             errored.append(product)
@@ -74,10 +97,10 @@ async def _search_candidates(
 async def _match_and_apply(
     db: AsyncSession,
     searched: dict[Product, list[OFFCandidate]],
-    keys: dict[Product, str],
+    supermarkets: dict[Product, str | None],
     client: httpx.AsyncClient,
 ) -> tuple[int, int]:
-    """Let Gemini pick a candidate per product and persist the outcome.
+    """Link the candidates with the same name, let Gemini judge the rest and persist the outcome.
 
     Returns (enriched, errors). Products in error stay unsynced so they are retried.
     """
@@ -86,11 +109,19 @@ async def _match_and_apply(
 
     # Products with no OFF results at all: mark synced, no match
     for product in searched.keys() - with_candidates.keys():
+        await _clear_match(db, product)
         product.off_synced_at = now
 
     enriched = errors = fetched = 0
     if with_candidates:
-        matches = await match_products_with_off({keys[p]: c for p, c in with_candidates.items()})
+        keys = {p: f"{p.name} ({sm})" if sm else p.name for p, sm in supermarkets.items()}
+        evident = {
+            keys[p]: same.code
+            for p, c in with_candidates.items()
+            if (same := find_same_name(p.name, supermarkets[p], c))
+        }
+        unsure = {keys[p]: c for p, c in with_candidates.items() if keys[p] not in evident}
+        matches = evident | await match_products_with_off(unsure)
 
         for product, candidates in with_candidates.items():
             if keys[product] not in matches:  # Gemini failed or skipped it
@@ -113,6 +144,8 @@ async def _match_and_apply(
                 product.off_image_url = off.image_url
                 await _assign_categories(db, product, categories)
                 enriched += 1
+            else:
+                await _clear_match(db, product)
 
             product.off_synced_at = now
 
@@ -132,10 +165,10 @@ async def enrich_products(
     if not pending:
         return EnrichmentResult(processed=0, enriched=0, not_found=0, skipped=skipped)
 
-    keys = {p: f"{p.name} ({supermarket_hint})" if supermarket_hint else p.name for p in pending}
+    supermarkets = {p: supermarket_hint or await _last_supermarket(db, p) for p in pending}
     async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
-        searched, errored = await _search_candidates(pending, client)
-        enriched, errors = await _match_and_apply(db, searched, keys, client)
+        searched, errored = await _search_candidates(supermarkets, client)
+        enriched, errors = await _match_and_apply(db, searched, supermarkets, client)
 
     errors += len(errored)
     return EnrichmentResult(
@@ -153,45 +186,7 @@ async def enrich_pending(
 ) -> EnrichmentResult:
     """Enrich up to `limit` products that haven't been synced yet."""
     result = await db.execute(select(Product).where(Product.off_synced_at.is_(None)).limit(limit))
-    products = list(result.scalars().all())
-
-    if not products:
-        return EnrichmentResult(processed=0, enriched=0, not_found=0, skipped=0)
-
-    # Get supermarket hint per product via line_items -> tickets -> supermarkets
-    product_supermarkets: dict[str, str | None] = {}
-    for product in products:
-        stmt = (
-            select(Ticket.supermarket_id)
-            .join(LineItem, LineItem.ticket_id == Ticket.id)
-            .where(LineItem.product_id == product.id)
-            .order_by(Ticket.date.desc())
-            .limit(1)
-        )
-        ticket_result = await db.execute(stmt)
-        supermarket_id = ticket_result.scalar_one_or_none()
-        if supermarket_id:
-            supermarket = await db.get(Supermarket, supermarket_id)
-            product_supermarkets[product.name] = supermarket.name if supermarket else None
-        else:
-            product_supermarkets[product.name] = None
-
-    keys = {
-        p: f"{p.name} ({sm})" if (sm := product_supermarkets.get(p.name)) else p.name
-        for p in products
-    }
-    async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
-        searched, errored = await _search_candidates(products, client)
-        enriched, errors = await _match_and_apply(db, searched, keys, client)
-
-    errors += len(errored)
-    return EnrichmentResult(
-        processed=len(products),
-        enriched=enriched,
-        not_found=len(products) - enriched - errors,
-        skipped=0,
-        failed=errors > 0,
-    )
+    return await enrich_products(db, list(result.scalars().all()))
 
 
 async def reset_failed_enrichments(db: AsyncSession) -> int:

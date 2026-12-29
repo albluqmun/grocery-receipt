@@ -19,9 +19,11 @@ from app.schemas.enrichment import EnrichmentResult, OFFCandidate
 from app.services.enrichment import enrich_pending, enrich_products, reset_failed_enrichments
 from app.services.gemini import match_products_with_off
 from app.services.openfoodfacts import (
+    REQUEST_DELAY,
     OFFError,
-    _simplify_search_terms,
+    _build_query,
     fetch_categories,
+    find_same_name,
     search_products,
 )
 from tests.conftest import make_extracted_receipt, unique_pdf
@@ -122,41 +124,30 @@ def _pdf_upload(content: bytes | None = None):
 
 
 # ---------------------------------------------------------------------------
-# Name simplification tests
+# Query building tests
 # ---------------------------------------------------------------------------
 
 
-class TestSimplifySearchTerms:
-    def test_removes_quantities(self):
-        assert _simplify_search_terms("LECHE ENTERA 1L") == "leche entera"
+@pytest.mark.parametrize(
+    ("name", "query"),
+    [
+        ("LECHE SEMI P6", "leche semi"),
+        ("SALCHICHAS PACK-4", "salchichas"),
+        ("PAÑUELOS 4 CAP 10X10", "pañuelos cap"),
+        ("JAMON SERRANO 0,5 KG", "jamon serrano"),
+        ("TOMATE FRITO BRICK", "tomate frito"),
+        ("PECHUGA PAVO 92%", "pechuga pavo"),
+        ("Q. AÑEJO TOSTADO", "añejo tostado"),
+        ("1L", ""),
+    ],
+)
+def test_query_drops_sizes_and_packaging(name: str, query: str):
+    assert _build_query(name) == query
 
-    def test_removes_percentages(self):
-        assert _simplify_search_terms("CACAHUETE TOSTADO 0% SAL") == "cacahuete tostado sal"
 
-    def test_truncates_to_three_words(self):
-        assert _simplify_search_terms("FILETE PECHUGA POLLO CAMPERO") == "filete pechuga pollo"
-
-    def test_returns_none_when_no_change(self):
-        assert _simplify_search_terms("leche") is None
-
-    def test_returns_none_for_empty(self):
-        assert _simplify_search_terms("") is None
-
-    def test_removes_standalone_numbers(self):
-        assert _simplify_search_terms("PAN BIMBO 12 REBANADAS") == "pan bimbo rebanadas"
-
-    def test_removes_weight_with_decimals(self):
-        assert _simplify_search_terms("JAMON SERRANO 0,5 KG") == "jamon serrano"
-
-    @pytest.mark.parametrize(
-        ("name", "expected"),
-        [("SALMOREJO PACK-3", "salmorejo"), ("SALCHICHAS PACK 4", "salchichas")],
-    )
-    def test_removes_pack_size(self, name: str, expected: str):
-        assert _simplify_search_terms(name) == expected
-
-    def test_returns_none_for_short_result(self):
-        assert _simplify_search_terms("1L") is None
+def test_query_keeps_every_product_word():
+    assert _build_query("SOJA ARÁNDANOS ALPRO") == "soja arándanos alpro"
+    assert _build_query("FILETE PECHUGA POLLO CAMPERO") == "filete pechuga pollo campero"
 
 
 # ---------------------------------------------------------------------------
@@ -201,54 +192,39 @@ class TestSearchProducts:
 
         await search_products('PAN (NOT) B.CIERRA: 0% "X"', client=client)
 
-        assert client.get.call_args.kwargs["params"]["q"] == "pan not b cierra 0 x"
+        assert client.get.call_args.kwargs["params"]["q"] == "pan not cierra"
 
     async def test_returns_empty_when_no_products(self):
         client = _off_client(_response(_off_api_response([])))
 
         assert await search_products("xyznonexistent", client=client) == []
 
-    async def test_falls_back_to_simplified_search(self):
-        client = _off_client(
-            _response(_off_api_response([])),
-            _response(_off_api_response([_off_product()])),
-        )
+    async def test_does_not_broaden_the_query(self):
+        client = _off_client(_response(_off_api_response([])))
 
-        result = await search_products("CACAHUETE TOSTADO 0% SAL 200G", client=client)
+        assert await search_products("PIZZA BBQ M.FINA", client=client) == []
 
-        assert len(result) == 1
-        assert client.get.call_count == 2
+        assert [c.kwargs["params"]["q"] for c in client.get.call_args_list] == ["pizza bbq fina"]
 
-    @pytest.mark.parametrize(
-        ("name", "queries"),
-        [
-            ("LECHE SEMI P6", ["leche semi p6", "leche semi"]),
-            ("PIZZA BBQ M.FINA", ["pizza bbq m fina", "pizza bbq", "pizza"]),
-            (
-                "COLA NORMAL 1250 ML",
-                ["cola normal 1250 ml", "cola normal", "cola"],
-            ),
-        ],
-    )
-    async def test_drops_trailing_words_until_there_are_results(
-        self, name: str, queries: list[str]
-    ):
-        empty = _response(_off_api_response([]))
-        client = _off_client(
-            *[empty] * (len(queries) - 1), _response(_off_api_response([_off_product()]))
-        )
+    async def test_does_not_search_without_product_words(self):
+        client = _off_client()
 
-        result = await search_products(name, client=client)
+        assert await search_products("P6 1L", client=client) == []
 
-        assert len(result) == 1
-        assert [c.kwargs["params"]["q"] for c in client.get.call_args_list] == queries
+        client.get.assert_not_called()
 
-    async def test_does_not_search_for_tiny_fragments(self):
-        client = _off_client(*[_response(_off_api_response([]))] * 5)
+    async def test_returns_brand_and_store(self):
+        hit = {
+            "code": "1",
+            "product_name": "Nachos",
+            "brands": ["xx:hacendado", "xx:Mercadona"],
+            "stores": ["Mercadona"],
+        }
+        client = _off_client(_response(_off_api_response([hit])))
 
-        assert await search_products("CH. CABRITO", client=client) == []
+        [candidate] = await search_products("nachos", client=client)
 
-        assert [c.kwargs["params"]["q"] for c in client.get.call_args_list] == ["ch cabrito"]
+        assert (candidate.brand, candidate.store) == ("hacendado, Mercadona", "Mercadona")
 
     async def test_raises_on_transport_error(self):
         client = _off_client(httpx.ConnectError("refused"))
@@ -270,6 +246,119 @@ class TestSearchProducts:
             await search_products("cacahuete", client=client)
 
         assert client.get.call_count == 3
+
+
+@patch("app.services.openfoodfacts.asyncio.sleep", new_callable=AsyncMock)
+class TestSearchBySupermarket:
+    @pytest.mark.parametrize("supermarket", ["MERCADONA", "Mercadona, S.A."])
+    async def test_looks_first_at_what_the_supermarket_sells(
+        self, _sleep: AsyncMock, supermarket: str
+    ):
+        client = _off_client(_response(_off_api_response([_off_product()])))
+
+        result = await search_products("NACHOS TEX MEX", supermarket, client=client)
+
+        assert len(result) == 1
+        query = client.get.call_args.kwargs["params"]["q"]
+        assert query.startswith("nachos tex mex AND (stores:(")
+        # Both fields are case sensitive
+        assert '"mercadona" OR "Mercadona"' in query
+        assert '"xx:hacendado" OR "xx:Hacendado"' in query
+        assert "code:8480000*" in query
+
+    async def test_falls_back_to_all_stores_within_the_rate_limit(self, sleep: AsyncMock):
+        client = _off_client(
+            _response(_off_api_response([])), _response(_off_api_response([_off_product()]))
+        )
+
+        result = await search_products("COLA CAO", "MERCADONA", client=client)
+
+        assert len(result) == 1
+        assert client.get.call_args.kwargs["params"]["q"] == "cola cao"
+        sleep.assert_awaited_once_with(REQUEST_DELAY)
+
+    async def test_unknown_supermarket_searches_all_stores(self, _sleep: AsyncMock):
+        client = _off_client(_response(_off_api_response([_off_product()])))
+
+        await search_products("COLA CAO", "SUPER PACO", client=client)
+
+        assert client.get.call_args.kwargs["params"]["q"] == "cola cao"
+
+    async def test_leaves_out_own_brands_of_other_chains(self, _sleep: AsyncMock):
+        hits = [
+            {"code": "1", "product_name": "By brand", "brands": ["xx:carrefour-bio"]},
+            {"code": "8480017000001", "product_name": "By barcode"},
+            {"code": "2", "product_name": "Cola cao", "brands": ["xx:cola-cao"], "stores": ["Dia"]},
+            {"code": "3", "product_name": "No brand"},
+        ]
+        client = _off_client(_response(_off_api_response([])), _response(_off_api_response(hits)))
+
+        result = await search_products("COLA CAO", "MERCADONA", client=client)
+
+        assert [c.code for c in result] == ["2", "3"]
+
+    async def test_keeps_the_own_brand_of_the_supermarket(self, _sleep: AsyncMock):
+        hit = {"code": "8480017000001", "product_name": "Leche", "brands": ["xx:Dia"]}
+        client = _off_client(_response(_off_api_response([])), _response(_off_api_response([hit])))
+
+        assert len(await search_products("LECHE", "DIA", client=client)) == 1
+
+    async def test_leaves_out_other_chains_even_if_tagged_with_this_store(self, _sleep: AsyncMock):
+        dia = {"code": "8480017122544", "product_name": "Fresón", "stores": ["Mercadona"]}
+        client = _off_client(_response(_off_api_response([dia, _off_product()])))
+
+        result = await search_products("FRESÓN", "MERCADONA", client=client)
+
+        assert [c.code for c in result] == ["8480000340313"]
+
+
+class TestFindSameName:
+    @pytest.mark.parametrize(
+        ("receipt_name", "off_name"),
+        [
+            ("LECHE EVAPORADA", "Leche evaporada"),
+            ("MELOCOTON", "Melocotón"),
+            ("KÉFIR FRESA-PLÁTANO", "Kéfir  Fresa Plátano"),
+        ],
+    )
+    def test_ignores_case_accents_and_punctuation(self, receipt_name: str, off_name: str):
+        candidate = OFFCandidate(code="8480000155993", product_name=off_name)
+
+        assert find_same_name(receipt_name, "MERCADONA", [candidate]) == candidate
+
+    @pytest.mark.parametrize(
+        ("receipt_name", "off_name"),
+        [
+            ("LIMON", "Colágeno sabor limón"),
+            ("HIERBABUENA 40 GR", "Té verde hierbabuena"),
+            ("SALMOREJO PACK-3", "Salmorejo"),  # may be a single unit
+        ],
+    )
+    def test_any_other_difference_is_not_the_same_name(self, receipt_name: str, off_name: str):
+        candidate = OFFCandidate(code="8480000155993", product_name=off_name)
+
+        assert find_same_name(receipt_name, "MERCADONA", [candidate]) is None
+
+    @pytest.mark.parametrize("supermarket", ["MERCADONA", None])
+    def test_must_be_sold_by_the_supermarket(self, supermarket: str | None):
+        candidate = OFFCandidate(code="8421816100432", product_name="Cebolla morada", brand="tara")
+
+        assert find_same_name("CEBOLLA MORADA", supermarket, [candidate]) is None
+
+    def test_accepts_other_brands_sold_by_the_supermarket(self):
+        candidate = OFFCandidate(code="1", product_name="Aguacate", store="Carrefour, Mercadona")
+
+        assert find_same_name("AGUACATE", "MERCADONA", [candidate]) == candidate
+
+    def test_prefers_the_own_brand_and_then_the_one_with_picture(self):
+        image = "https://images.openfoodfacts.org/example.jpg"
+        candidates = [
+            OFFCandidate(code="1", product_name="Mango", store="Mercadona", image_url=image),
+            OFFCandidate(code="8480000000001", product_name="Mango"),
+            OFFCandidate(code="8480000000002", product_name="Mango", image_url=image),
+        ]
+
+        assert find_same_name("MANGO", "MERCADONA", candidates) == candidates[2]
 
 
 class TestFetchCategories:
@@ -321,7 +410,7 @@ class TestMatchProductsWithOff:
             ],
         }
 
-        result = await match_products_with_off(candidates, supermarket_name="MERCADONA")
+        result = await match_products_with_off(candidates)
 
         assert result["CACAHUETE SIN SAL"] == "8480000340313"
         assert result["FILETE PECHUGA"] is None
@@ -345,17 +434,23 @@ class TestMatchProductsWithOff:
             ],
         }
 
-        result = await match_products_with_off(candidates, supermarket_name="MERCADONA")
+        result = await match_products_with_off(candidates)
 
         assert result == {}
 
     @patch("app.services.gemini._get_client")
-    async def test_prompt_states_quantities_and_size_rules(self, mock_get_client: MagicMock):
+    async def test_prompt_states_candidate_details_and_size_rules(self, mock_get_client: MagicMock):
         generate = AsyncMock(return_value=MagicMock(text="{}"))
         mock_get_client.return_value.aio.models.generate_content = generate
         candidates = {
             "SALCHICHAS PACK-4": [
-                OFFCandidate(code="1", product_name='Salchichas "XL"', quantity="140 g"),
+                OFFCandidate(
+                    code="1",
+                    product_name='Salchichas "XL"',
+                    quantity="140 g",
+                    brand="hacendado",
+                    store="Mercadona",
+                ),
                 OFFCandidate(code="2", product_name="Salchichas"),
             ]
         }
@@ -363,7 +458,10 @@ class TestMatchProductsWithOff:
         await match_products_with_off(candidates)
 
         prompt = generate.call_args.kwargs["contents"][0]
-        assert '{"code": "1", "name": "Salchichas \\"XL\\"", "quantity": "140 g"}' in prompt
+        assert (
+            '{"code": "1", "name": "Salchichas \\"XL\\"", "quantity": "140 g", '
+            '"brand": "hacendado", "store": "Mercadona"}'
+        ) in prompt
         assert '{"code": "2", "name": "Salchichas"}' in prompt
         assert "different size or pack" in prompt
         assert "no quantity" in prompt
@@ -430,6 +528,28 @@ class TestEnrichProducts:
         assert product.off_name == "Cacahuete tostado 0% sal"
         assert product.off_image_url == "https://images.openfoodfacts.org/example.jpg"
         assert product.off_synced_at is not None
+
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_links_the_same_name_without_asking_gemini(
+        self, mock_search: AsyncMock, mock_match: AsyncMock, db_session: AsyncSession
+    ):
+        same = await _create_product(db_session, "MOSTAZA CLÁSICA")
+        unsure = await _create_product(db_session, "Q. UNTAR SUAVE")
+        spread = OFFCandidate(code="8480000512031", product_name="Queso crema suave")
+        mock_search.side_effect = [
+            [OFFCandidate(code="8480000158864", product_name="Mostaza Clásica")],
+            [spread],
+        ]
+        mock_match.return_value = {"Q. UNTAR SUAVE (MERCADONA)": None}
+
+        with patch("app.services.enrichment.asyncio.sleep", new_callable=AsyncMock):
+            result = await enrich_products(db_session, [same, unsure], "MERCADONA")
+
+        assert (result.enriched, result.not_found, result.failed) == (1, 1, False)
+        assert same.off_code == "8480000158864"
+        assert unsure.off_code is None
+        mock_match.assert_awaited_once_with({"Q. UNTAR SUAVE (MERCADONA)": [spread]})
 
     @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
     @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
@@ -559,6 +679,43 @@ class TestEnrichProducts:
         # The existing category should be the same object
         await db_session.refresh(product)
         assert any(c.id == existing_cat.id for c in product.categories)
+
+    @pytest.mark.parametrize("candidates", [[], [OFFCandidate(code="9", product_name="Otro")]])
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_clears_a_previous_match_that_no_longer_holds(
+        self,
+        mock_search: AsyncMock,
+        mock_match: AsyncMock,
+        db_session: AsyncSession,
+        candidates: list[OFFCandidate],
+    ):
+        product = await _create_product(db_session, "LIMON")
+        product.off_code, product.off_name, product.off_image_url = "848", "Colágeno", "http://x"
+        await db_session.refresh(product, ["categories"])
+        product.categories = [Category(name="Suplementos")]
+        await db_session.flush()
+        mock_search.return_value = candidates
+        mock_match.return_value = {"LIMON": None}
+
+        await enrich_products(db_session, [product])
+
+        await db_session.refresh(product)
+        assert (product.off_code, product.off_name, product.off_image_url) == (None, None, None)
+        assert product.categories == []
+        assert product.off_synced_at is not None
+
+    @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
+    @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
+    async def test_uses_the_last_supermarket_when_none_is_given(
+        self, mock_search: AsyncMock, mock_match: AsyncMock, db_session: AsyncSession
+    ):
+        product = await _create_product_with_ticket(db_session, "LECHE")
+        mock_search.return_value = []
+
+        await enrich_products(db_session, [product])
+
+        assert mock_search.call_args.args == ("LECHE", "MERCADONA")
 
 
 class TestOffFailures:

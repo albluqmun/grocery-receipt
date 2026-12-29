@@ -8,6 +8,8 @@ class OFFCandidate(BaseModel):
     product_name: str
     image_url: str | None = None
     quantity: str | None = None
+    brand: str | None = None
+    store: str | None = None
 
 
 class EnrichmentResult(BaseModel):

@@ -27,7 +27,8 @@ EXTRACTION_PROMPT = (
     "- NEVER use comma as decimal separator.\n"
     "- Convert weight strings: '0,166 kg' → 0.166, '1,84 €/kg' → 1.84\n\n"
     "Header fields:\n"
-    "- supermarket_name: chain name (e.g. MERCADONA)\n"
+    "- supermarket_name: chain name without its legal form "
+    "(MERCADONA, never 'MERCADONA, S.A.')\n"
     "- supermarket_locality: city from the address, or null\n"
     "- invoice_number: code after 'FACTURA SIMPLIFICADA:' "
     "(e.g. '3923-014-675403'), or null\n"
@@ -124,22 +125,32 @@ async def extract_receipt_from_pdf(pdf_bytes: bytes) -> ExtractedReceipt:
 
 MATCHING_PROMPT_TEMPLATE = (
     "You are matching abbreviated Spanish supermarket receipt product names "
-    "to Open Food Facts product entries.\n\n"
-    "For each product below, choose the BEST matching Open Food Facts candidate "
-    "or respond with null if none is a good match.\n"
+    "to Open Food Facts product entries. The supermarket, when known, is in parentheses.\n\n"
+    "For each product below, answer with the code of the candidate that is evidently the same "
+    "product, or null. A wrong match is worse than no match: when in doubt, answer null.\n"
     "Matching rules:\n"
-    "- It must be the same kind of product. Variants that change the product "
-    "(wholemeal, lactose free, cocoa percentage...) must match.\n"
+    "- It must be the same product, not something made from it or flavoured with it: LIMON, "
+    "KIWI or FRAMBUESA alone are fresh fruit, never a juice, jam, yogurt or supplement.\n"
+    "- It must agree with every detail the receipt name states (brand, flavour, variant, "
+    "percentage...): SOJA ALPRO is not a Hacendado yogurt.\n"
+    "- Reject a candidate that adds a variant the receipt name does not state (wholemeal, "
+    "light, lactose free, marinated, another flavour or ingredient).\n"
+    "- Differences in wording are not doubts. Accept plurals, word order, spelled-out "
+    "abbreviations, the brand, and words that merely describe the same product: PAN BLANCO is "
+    "'Pan de molde blanco', LECHE SEMI is 'Leche semidesnatada', KIWI VERDE is 'Kiwis verdes', "
+    "COLA CAO is 'Cola Cao Original'.\n"
+    "- Reject a candidate whose brand is the own brand of a different supermarket.\n"
     "- A single unit and a pack are different products. Reject a candidate whose "
     "quantity shows a different size or pack than the receipt name states.\n"
-    "- A candidate with no quantity counts as size-compatible: when the product is the "
-    "same kind, you MUST choose it rather than answer null, even if the receipt name "
-    "says PACK, PK or a number of units.\n"
+    "- A candidate with no quantity counts as size-compatible: ignore pack marks (P6, PK6, X6, "
+    "PACK-3) when comparing with it. LECHE SEMI P6 is 'Leche semidesnatada' with no quantity.\n"
     "- If the receipt name states no size, any size is acceptable.\n"
-    "{supermarket_hint}\n"
-    "Respond ONLY with a JSON object mapping each product name to the chosen "
-    "EAN code (string) or null. Example: "
-    '{{"LECHE ENTERA": "8480000123456", "UNKNOWN PRODUCT": null}}\n\n'
+    "- Several valid candidates are not a doubt either: OFF has many duplicates. Choose the "
+    "plainest one ('natural' and 'original' are plain versions), preferring the own brand of "
+    "the supermarket.\n\n"
+    "Respond ONLY with a JSON object mapping each product name, exactly as given, to the chosen "
+    "code (string) or null. Example: "
+    '{{"LECHE ENTERA (MERCADONA)": "8480000123456", "UNKNOWN PRODUCT": null}}\n\n'
     "Products:\n{products_block}"
 )
 
@@ -150,7 +161,6 @@ MATCH_BATCH_SIZE = 10
 
 async def match_products_with_off(
     candidates: dict[str, list[OFFCandidate]],
-    supermarket_name: str | None = None,
 ) -> dict[str, str | None]:
     """Use Gemini to select the best OFF match for each product, in batches.
 
@@ -160,28 +170,18 @@ async def match_products_with_off(
     matches: dict[str, str | None] = {}
     for start in range(0, len(items), MATCH_BATCH_SIZE):
         batch = dict(items[start : start + MATCH_BATCH_SIZE])
-        matches |= await _match_batch(batch, supermarket_name)
+        matches |= await _match_batch(batch)
     return matches
 
 
-async def _match_batch(
-    candidates: dict[str, list[OFFCandidate]],
-    supermarket_name: str | None,
-) -> dict[str, str | None]:
+async def _match_batch(candidates: dict[str, list[OFFCandidate]]) -> dict[str, str | None]:
     """Match a single batch. Returns empty dict on error."""
-    supermarket_hint = ""
-    if supermarket_name:
-        supermarket_hint = (
-            f"These products were purchased at {supermarket_name}. "
-            "Consider this when choosing (e.g., Mercadona sells Hacendado brand)."
-        )
-
     lines = []
     for i, (name, options) in enumerate(candidates.items(), 1):
         options_str = ", ".join(
             json.dumps(
                 {"code": o.code, "name": o.product_name}
-                | ({"quantity": o.quantity} if o.quantity else {}),
+                | o.model_dump(include={"quantity", "brand", "store"}, exclude_none=True),
                 ensure_ascii=False,
             )
             for o in options
@@ -189,9 +189,7 @@ async def _match_batch(
         lines.append(f"{i}. {name} -> [{options_str}]")
 
     products_block = "\n".join(lines)
-    prompt = MATCHING_PROMPT_TEMPLATE.format(
-        supermarket_hint=supermarket_hint, products_block=products_block
-    )
+    prompt = MATCHING_PROMPT_TEMPLATE.format(products_block=products_block)
 
     response = None
     try:
