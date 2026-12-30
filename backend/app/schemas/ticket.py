@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.supermarket import SupermarketRead
+
 
 class TicketCreate(BaseModel):
     date: datetime.date
@@ -26,7 +28,23 @@ class TicketRead(BaseModel):
     id: uuid.UUID
     date: datetime.date
     supermarket_id: uuid.UUID
+    supermarket: SupermarketRead
     total: Decimal
     drive_file_id: str | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+class TicketLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    product_id: uuid.UUID
+    product_name: str
+    quantity: Decimal
+    unit_price: Decimal
+    line_total: Decimal
+
+
+class TicketDetailRead(TicketRead):
+    lines: list[TicketLineRead]
