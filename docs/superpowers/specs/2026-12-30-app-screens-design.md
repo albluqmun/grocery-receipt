@@ -175,6 +175,8 @@ They keep the `#` that Flutter uses by default (`/#/tickets`), so reloading work
 - The search field keeps focus and text while the header changes. It is no longer focused on
   arrival: on a phone the keyboard would cover `Ver tickets`.
 - The small logo clears the search too.
+- Nothing is searched with fewer than 3 characters: the results area says
+  `Escribe al menos 3 caracteres.`
 - Results keep today's content (picture, name, brand and OFF name), up to 100 instead of 20. When
   there are more, a line at the end says `Se muestran los 100 primeros. Escribe algo más para afinar.`
 - `Sin resultados.` stays. `Escribe para buscar productos.` goes away.

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,22 +32,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _fieldKey = GlobalKey();
   late final TextEditingController _controller;
 
-  /// From the text, not the query: the query changes only after the debounce.
-  late bool _searching;
+  /// Characters of the text, counted up to [minSearchLength]: all the layout depends on.
+  /// From the text, not the query, which changes only after the debounce.
+  late int _typed;
 
-  bool get _hasText => _controller.text.trim().isNotEmpty;
+  int get _typedNow => min(_controller.text.trim().length, minSearchLength);
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: ref.read(searchQueryProvider))
       ..addListener(_onTextChanged);
-    _searching = _hasText;
+    _typed = _typedNow;
   }
 
   // Only when the layout changes: not on every letter, with its list of results.
   void _onTextChanged() {
-    if (_hasText != _searching) setState(() => _searching = _hasText);
+    if (_typedNow != _typed) setState(() => _typed = _typedNow);
   }
 
   @override
@@ -67,7 +70,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (query.isEmpty && _controller.text.isNotEmpty) _controller.clear();
     });
 
-    return Scaffold(body: _searching ? _search() : _cover());
+    return Scaffold(body: _typed == 0 ? _cover() : _search());
   }
 
   Widget _cover() {
@@ -147,9 +150,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _results() {
+    if (_typed < minSearchLength) {
+      return const Center(child: Text('Escribe al menos $minSearchLength caracteres.'));
+    }
     const loading = Center(child: CircularProgressIndicator());
-    // Still in the debounce: no query yet, so no "Sin resultados." either.
-    if (ref.watch(searchQueryProvider).isEmpty) return loading;
+    // Still in the debounce: the query is not there yet, so no "Sin resultados." either.
+    if (ref.watch(searchQueryProvider).length < minSearchLength) return loading;
     return ref.watch(productSearchProvider).when(
           loading: () => loading,
           error: (e, _) => Center(child: Text(friendlyErrorMessage(e))),

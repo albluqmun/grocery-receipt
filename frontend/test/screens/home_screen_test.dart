@@ -36,20 +36,48 @@ void main() {
     await tester.pump();
     tester.testTextInput.enterText('l');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100)); // the search has not started yet
 
     expect(find.text('Grocery Receipt'), findsNothing);
     expect(find.text('Ver tickets'), findsNothing);
-    expect(find.text('Sin resultados.'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(tester.testTextInput.isVisible, isTrue);
 
     // Typing goes on in the same field.
-    tester.testTextInput.enterText('le');
+    tester.testTextInput.enterText('lec');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('lec'), findsOneWidget);
+    expect(find.text('LECHE ENTERA'), findsOneWidget);
+  });
+
+  testWidgets('does not search with fewer than 3 characters', (tester) async {
+    const hint = 'Escribe al menos 3 caracteres.';
+    final api = FakeApi(products: [milk]);
+    await pumpApp(tester, api);
+
+    await search(tester, ' le ');
+    expect(find.text(hint), findsOneWidget);
+    expect(find.text('Sin resultados.'), findsNothing);
+    expect(api.searches, isEmpty);
+
+    // The third character: still in the debounce, so neither the hint nor "Sin resultados.".
+    await tester.enterText(field, 'lec');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text(hint), findsNothing);
+    expect(find.text('Sin resultados.'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('LECHE ENTERA'), findsOneWidget);
+
+    // Deleting back to two hides the results at once and keeps the text.
+    await tester.enterText(field, 'le');
+    await tester.pump();
+    expect(find.text(hint), findsOneWidget);
+    expect(find.text('LECHE ENTERA'), findsNothing);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.text('le'), findsOneWidget);
-    expect(find.text('LECHE ENTERA'), findsOneWidget);
+    expect(api.searches, ['lec']);
   });
 
   testWidgets('clearing by hand, with the button or with the logo brings the cover back',
