@@ -31,6 +31,8 @@ def test_settings_repr_hides_secrets():
         "api_key",
         "docs_password",
         "cron_secret",
+        "healthcheck_sync_url",
+        "healthcheck_enrich_url",
     )
     text = repr(Settings(_env_file=None, **dict.fromkeys(secret_fields, "hidden/value")))
     assert "hidden/value" not in text

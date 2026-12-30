@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     docs_username: str = ""
     docs_password: str = Field(default="", repr=False)
     cron_secret: str = Field(default="", repr=False)
+    healthcheck_sync_url: str = Field(default="", repr=False)
+    healthcheck_enrich_url: str = Field(default="", repr=False)
     cors_origins: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024
 

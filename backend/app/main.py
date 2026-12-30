@@ -10,6 +10,7 @@ from fastapi.security import APIKeyHeader
 
 from alembic import command
 from app.api.categories import router as categories_router
+from app.api.cron import router as cron_router
 from app.api.google_drive import router as google_drive_router
 from app.api.health import router as health_router
 from app.api.middleware import AuthMiddleware
@@ -20,8 +21,9 @@ from app.core.config import settings
 from app.core.security import validate_security_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+# At INFO it logs every address, and those of Healthchecks.io are secret
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
-
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -75,6 +77,7 @@ app.include_router(categories_router, prefix="/api/v1")
 app.include_router(products_router, prefix="/api/v1")
 app.include_router(tickets_router, prefix="/api/v1")
 app.include_router(google_drive_router, prefix="/api/v1")
+app.include_router(cron_router, prefix="/api/v1")
 
 if not settings.gemini_api_key:
     logger.warning("GEMINI_API_KEY not set — PDF ticket extraction will be unavailable")
