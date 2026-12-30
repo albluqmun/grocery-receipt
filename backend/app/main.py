@@ -29,10 +29,8 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 def alembic_config() -> Config:
-    """Alembic configuration with absolute paths: the host decides the working directory."""
-    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
-    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    return cfg
+    """Alembic configuration by absolute path: the host decides the working directory."""
+    return Config(str(BACKEND_DIR / "alembic.ini"))
 
 
 def _run_migrations() -> None:

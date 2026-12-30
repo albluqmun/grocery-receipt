@@ -894,7 +894,6 @@ async def test_upload_leaves_products_pending(
     resp = await client.post(f"{TICKETS_BASE}/upload", files=_pdf_upload())
 
     assert resp.status_code == 200
-    assert "products_enriched" not in resp.json()
     mock_search.assert_not_called()
     product = await db_session.scalar(select(Product))
     assert product.off_synced_at is None

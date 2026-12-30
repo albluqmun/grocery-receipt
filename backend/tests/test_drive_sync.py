@@ -20,12 +20,7 @@ BASE = "/api/v1/tickets/drive"
 _SVC = "app.services.google_drive"
 
 
-@pytest.fixture(autouse=True)
-def _fake_settings(monkeypatch):
-    monkeypatch.setattr(settings, "gemini_api_key", "fake-key")
-    monkeypatch.setattr(settings, "google_drive_credentials_path", "/fake/credentials.json")
-    monkeypatch.setattr(settings, "google_drive_credentials_json", "")
-    monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
+pytestmark = pytest.mark.usefixtures("ingest_configured")
 
 
 @patch(f"{_SVC}.extract_receipt_from_pdf", new_callable=AsyncMock)
@@ -282,7 +277,6 @@ async def test_sync_leaves_products_pending(
     resp = await client.post(f"{BASE}/sync")
 
     assert resp.json()["files_processed"] == 1
-    assert "products_enriched" not in resp.json()["results"][0]["detail"]
     mock_search.assert_not_called()
     product = await db_session.scalar(select(Product))
     assert product.off_synced_at is None

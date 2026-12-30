@@ -14,8 +14,8 @@ class InsecureConfigurationError(RuntimeError):
 
 
 def secret_matches(provided: str | None, expected: str) -> bool:
-    """Constant-time comparison of a provided secret against the expected one."""
-    if provided is None:
+    """Constant-time comparison of a provided secret. An empty one never matches."""
+    if not provided or not expected:
         return False
     return secrets.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
@@ -37,9 +37,9 @@ def basic_auth_matches(header: str | None, username: str, password: str) -> bool
 
 
 def bearer_matches(header: str | None, expected: str) -> bool:
-    """Check a Bearer Authorization header. An empty expected secret never matches."""
+    """Check a Bearer Authorization header."""
     scheme, _, token = (header or "").partition(" ")
-    return bool(expected) and scheme.lower() == "bearer" and secret_matches(token, expected)
+    return scheme.lower() == "bearer" and secret_matches(token, expected)
 
 
 def validate_security_settings(cfg: Settings) -> None:

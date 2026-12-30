@@ -18,11 +18,7 @@ from tests.conftest import make_extracted_receipt, unique_pdf
 _DRIVE = "app.services.google_drive"
 
 
-@pytest.fixture(autouse=True)
-def _fake_settings(monkeypatch):
-    monkeypatch.setattr(settings, "gemini_api_key", "fake-key")
-    monkeypatch.setattr(settings, "google_drive_credentials_path", "/fake/credentials.json")
-    monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
+pytestmark = pytest.mark.usefixtures("ingest_configured")
 
 
 def test_client_has_timeout_and_retries(monkeypatch):

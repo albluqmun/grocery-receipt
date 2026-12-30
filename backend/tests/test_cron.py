@@ -22,11 +22,7 @@ ENRICH_URL = "https://hc.test/enrich"
 
 
 @pytest.fixture(autouse=True)
-def _fake_settings(monkeypatch):
-    monkeypatch.setattr(settings, "gemini_api_key", "fake-key")
-    monkeypatch.setattr(settings, "google_drive_credentials_path", "/fake/credentials.json")
-    monkeypatch.setattr(settings, "google_drive_credentials_json", "")
-    monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
+def _check_addresses(ingest_configured, monkeypatch):
     monkeypatch.setattr(settings, "healthcheck_sync_url", SYNC_URL)
     monkeypatch.setattr(settings, "healthcheck_enrich_url", ENRICH_URL)
 

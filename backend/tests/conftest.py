@@ -7,14 +7,14 @@ from urllib.parse import urlparse
 
 import asyncpg
 import pytest
-from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from alembic import command
 from app.core.config import settings
 from app.core.database import Base, get_db
-from app.main import app
+from app.core.security import REQUIRED_SECRETS
+from app.main import alembic_config, app
 
 # Import all models so Base.metadata knows about them
 from app.models import Category, LineItem, Product, Supermarket, Ticket  # noqa: F401
@@ -75,7 +75,7 @@ def _ensure_test_db_exists() -> None:
 def _run_test_migrations() -> None:
     """Run Alembic migrations against the test database (sync, called before event loop)."""
     _ensure_test_db_exists()
-    cfg = Config("alembic.ini")
+    cfg = alembic_config()
     # Use sync driver — Alembic's env.py calls asyncio.run() which can't nest
     sync_url = settings.database_url_test.replace("+asyncpg", "")
     cfg.set_main_option("sqlalchemy.url", sync_url)
@@ -88,8 +88,17 @@ def _disable_auth(monkeypatch):
 
     Auth tests opt in explicitly by monkeypatching the settings.
     """
-    for name in ("api_key", "docs_username", "docs_password", "cron_secret"):
+    for name in REQUIRED_SECRETS:
         monkeypatch.setattr(settings, name, "")
+
+
+@pytest.fixture
+def ingest_configured(monkeypatch):
+    """Fake Gemini and Drive credentials, enough to get past the configuration checks."""
+    monkeypatch.setattr(settings, "gemini_api_key", "fake-key")
+    monkeypatch.setattr(settings, "google_drive_credentials_path", "/fake/credentials.json")
+    monkeypatch.setattr(settings, "google_drive_credentials_json", "")
+    monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
 
 
 @pytest.fixture(scope="session")

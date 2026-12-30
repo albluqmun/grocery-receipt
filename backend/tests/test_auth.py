@@ -6,28 +6,6 @@ from httpx import AsyncClient
 from app.core.config import Settings, settings
 from app.core.security import InsecureConfigurationError, validate_security_settings
 
-
-@pytest.fixture
-def api_key_enabled(monkeypatch):
-    monkeypatch.setattr(settings, "api_key", "secret-test-key")
-
-
-async def test_missing_key_returns_401(api_key_enabled, client: AsyncClient):
-    resp = await client.get("/api/v1/products")
-    assert resp.status_code == 401
-    assert resp.json()["detail"] == "API key inválida o ausente"
-
-
-async def test_wrong_key_returns_401(api_key_enabled, client: AsyncClient):
-    resp = await client.get("/api/v1/products", headers={"X-API-Key": "wrong"})
-    assert resp.status_code == 401
-
-
-async def test_correct_key_passes(api_key_enabled, client: AsyncClient):
-    resp = await client.get("/api/v1/products", headers={"X-API-Key": "secret-test-key"})
-    assert resp.status_code == 200
-
-
 API_KEY_HEADER = {"X-API-Key": "secret-test-key"}
 CRON_HEADER = {"Authorization": "Bearer cron-test-secret"}
 
@@ -46,6 +24,22 @@ def secrets_enabled(monkeypatch):
     monkeypatch.setattr(settings, "docs_username", "ana")
     monkeypatch.setattr(settings, "docs_password", "cláve:con:puntos")
     monkeypatch.setattr(settings, "cron_secret", "cron-test-secret")
+
+
+async def test_missing_key_returns_401(secrets_enabled, client: AsyncClient):
+    resp = await client.get("/api/v1/products")
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "API key inválida o ausente"
+
+
+async def test_wrong_key_returns_401(secrets_enabled, client: AsyncClient):
+    resp = await client.get("/api/v1/products", headers={"X-API-Key": "wrong"})
+    assert resp.status_code == 401
+
+
+async def test_correct_key_passes(secrets_enabled, client: AsyncClient):
+    resp = await client.get("/api/v1/products", headers=API_KEY_HEADER)
+    assert resp.status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -142,7 +136,7 @@ async def test_disabled_when_key_empty(client: AsyncClient):
     assert resp.status_code == 200
 
 
-async def test_non_ascii_key_returns_401(api_key_enabled, client: AsyncClient):
+async def test_non_ascii_key_returns_401(secrets_enabled, client: AsyncClient):
     resp = await client.get("/api/v1/products", headers={"X-API-Key": "clavé".encode("latin-1")})
     assert resp.status_code == 401
 

@@ -22,17 +22,7 @@ def test_settings_strip_pasted_whitespace():
     assert Settings(_env_file=None, api_key=" abc\n").api_key == "abc"
 
 
-def test_settings_repr_hides_secrets():
-    secret_fields = (
-        "database_url",
-        "database_url_test",
-        "gemini_api_key",
-        "google_drive_credentials_json",
-        "api_key",
-        "docs_password",
-        "cron_secret",
-        "healthcheck_sync_url",
-        "healthcheck_enrich_url",
-    )
-    text = repr(Settings(_env_file=None, **dict.fromkeys(secret_fields, "hidden/value")))
-    assert "hidden/value" not in text
+def test_settings_repr_shows_no_values():
+    settings = Settings(_env_file=None, api_key="hidden", gemini_model="visible?")
+    assert repr(settings) == "Settings()"
+    assert "hidden" not in str(settings)

@@ -12,7 +12,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import settings
 from app.models.line_item import LineItem
 from app.models.processed_drive_file import ProcessedDriveFile
 from app.models.supermarket import Supermarket
@@ -27,11 +26,7 @@ _DRIVE = "app.services.google_drive"
 _UPLOAD = "app.api.tickets.extract_receipt_from_pdf"
 
 
-@pytest.fixture(autouse=True)
-def _fake_settings(monkeypatch):
-    monkeypatch.setattr(settings, "gemini_api_key", "fake-key")
-    monkeypatch.setattr(settings, "google_drive_credentials_path", "/fake/credentials.json")
-    monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
+pytestmark = pytest.mark.usefixtures("ingest_configured")
 
 
 async def _count(db: AsyncSession, model) -> int:
