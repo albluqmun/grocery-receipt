@@ -16,3 +16,13 @@ def test_settings_ignore_legacy_secret_key_in_env_file(tmp_path):
 
 def test_default_gemini_model_is_not_retired():
     assert Settings(_env_file=None).gemini_model != "gemini-2.0-flash-lite"
+
+
+def test_settings_strip_pasted_whitespace():
+    assert Settings(_env_file=None, api_key=" abc\n").api_key == "abc"
+
+
+def test_settings_repr_shows_no_values():
+    settings = Settings(_env_file=None, api_key="hidden", gemini_model="visible?")
+    assert repr(settings) == "Settings()"
+    assert "hidden" not in str(settings)

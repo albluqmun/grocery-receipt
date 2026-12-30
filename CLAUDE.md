@@ -8,7 +8,7 @@ App para seguimiento de precios de artículos de supermercado, extrayendo datos 
 
 ## Architecture
 
-Monorepo: `backend/` (FastAPI + PostgreSQL) y `frontend/` (Flutter, futuro).
+Monorepo: `backend/` (FastAPI + PostgreSQL) y `frontend/` (Flutter).
 
 Backend sigue patrón service layer:
 - `api/` — FastAPI routers (capa HTTP)
@@ -44,7 +44,19 @@ docker compose exec api python -m alembic revision --autogenerate -m "descriptio
 > Para cambios de schema: generar migración con `--autogenerate`.
 
 > **⛔ PROHIBIDO:** NUNCA ejecutar `docker compose down -v` ni ningún comando que
-> destruya volúmenes o datos de la BD. Los datos son reales e irremplazables.
+> destruya volúmenes o datos de la BD, en local o en Neon. Los datos son reales e irremplazables.
+
+## Production
+
+La API corre en Vercel y la base de datos real está en Neon; la local es una copia para desarrollo.
+Guía completa: `docs/deploy.md`.
+
+- Mergear a `main` despliega y aplica las migraciones pendientes. Antes de mergear una migración, hacer
+  una copia de Neon.
+- Ninguna ruta es pública (`app/api/middleware.py`): `X-API-Key` para la API, usuario y contraseña para
+  Swagger y `CRON_SECRET` para `/api/v1/cron/*`.
+- Una petición no puede durar más de 300 s, así que guardar un ticket no busca sus productos en Open Food
+  Facts: quedan con `off_synced_at` nulo y los recoge la segunda tarea diaria (`backend/vercel.json`).
 
 ## Quality
 

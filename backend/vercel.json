@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "functions": { "app/main.py": { "maxDuration": 300, "excludeFiles": "tests/**" } },
+  "crons": [
+    { "path": "/api/v1/cron/sync", "schedule": "0 4 * * *" },
+    { "path": "/api/v1/cron/enrich", "schedule": "0 6 * * *" }
+  ],
+  "git": { "deploymentEnabled": { "main": true, "**": false } }
+}

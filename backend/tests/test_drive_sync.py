@@ -4,9 +4,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.models.product import Product
 from app.models.supermarket import Supermarket
 from app.models.ticket import Ticket
 from app.schemas.google_drive import DriveFile
@@ -18,11 +20,7 @@ BASE = "/api/v1/tickets/drive"
 _SVC = "app.services.google_drive"
 
 
-@pytest.fixture(autouse=True)
-def _fake_settings(monkeypatch):
-    monkeypatch.setattr(settings, "gemini_api_key", "fake-key")
-    monkeypatch.setattr(settings, "google_drive_credentials_path", "/fake/credentials.json")
-    monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
+pytestmark = pytest.mark.usefixtures("ingest_configured")
 
 
 @patch(f"{_SVC}.extract_receipt_from_pdf", new_callable=AsyncMock)
@@ -260,14 +258,50 @@ async def test_sync_hash_dedup(
     assert body["results"][0]["status"] == "duplicate"
 
 
-async def test_sync_missing_drive_config(client: AsyncClient, monkeypatch):
-    monkeypatch.setattr(settings, "google_drive_credentials_path", "")
-    monkeypatch.setattr(settings, "google_drive_folder_id", "")
+@patch("app.services.enrichment.search_products", new_callable=AsyncMock, return_value=[])
+@patch(f"{_SVC}.extract_receipt_from_pdf", new_callable=AsyncMock)
+@patch(f"{_SVC}.download_file", new_callable=AsyncMock)
+@patch(f"{_SVC}.list_pdf_files", new_callable=AsyncMock)
+async def test_sync_leaves_products_pending(
+    mock_list: AsyncMock,
+    mock_download: AsyncMock,
+    mock_extract: AsyncMock,
+    mock_search: AsyncMock,
+    client: AsyncClient,
+    db_session: AsyncSession,
+):
+    mock_list.return_value = [DriveFile(id="drive-1", name="ticket1.pdf")]
+    mock_download.return_value = unique_pdf()
+    mock_extract.return_value = make_extracted_receipt()
+
+    resp = await client.post(f"{BASE}/sync")
+
+    assert resp.json()["files_processed"] == 1
+    mock_search.assert_not_called()
+    product = await db_session.scalar(select(Product))
+    assert product.off_synced_at is None
+
+
+@pytest.mark.parametrize("missing", ["google_drive_credentials_path", "google_drive_folder_id"])
+async def test_sync_missing_drive_config(client: AsyncClient, monkeypatch, missing):
+    monkeypatch.setattr(settings, missing, "")
 
     resp = await client.post(f"{BASE}/sync")
 
     assert resp.status_code == 503
     assert "Google Drive" in resp.json()["detail"]
+
+
+@patch(f"{_SVC}.list_pdf_files", new_callable=AsyncMock, return_value=[])
+async def test_sync_accepts_credentials_as_json(
+    mock_list: AsyncMock, client: AsyncClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "google_drive_credentials_path", "")
+    monkeypatch.setattr(settings, "google_drive_credentials_json", "{}")
+
+    resp = await client.post(f"{BASE}/sync")
+
+    assert resp.status_code == 200
 
 
 async def test_sync_missing_gemini_key(client: AsyncClient, monkeypatch):
