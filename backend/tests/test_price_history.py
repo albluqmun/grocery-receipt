@@ -20,8 +20,9 @@ async def _seed_purchase(
     supermarket_name: str,
     ticket_date: date,
     unit_price: Decimal,
+    locality: str | None = "TEST",
 ) -> None:
-    market = Supermarket(name=supermarket_name, locality="TEST")
+    market = Supermarket(name=supermarket_name, locality=locality)
     db.add(market)
     await db.flush()
     ticket = Ticket(date=ticket_date, supermarket_id=market.id, total=unit_price)
@@ -66,6 +67,25 @@ async def test_price_history_returns_entries_desc(client: AsyncClient, db_sessio
     assert entries[0]["supermarket_name"] == "LIDL"
     assert entries[0]["unit_price"] == "1.05"
     assert entries[1]["date"] == "2026-03-01"
+
+
+async def test_price_history_includes_locality(client: AsyncClient, db_session: AsyncSession):
+    prod = Product(name="Leche entera")
+    db_session.add(prod)
+    await db_session.flush()
+    for locality, month in (("TOMARES", 3), (None, 4)):
+        await _seed_purchase(
+            db_session,
+            prod,
+            supermarket_name="MERCADONA",
+            locality=locality,
+            ticket_date=date(2026, month, 1),
+            unit_price=Decimal("1.10"),
+        )
+
+    resp = await client.get(f"{BASE}/{prod.id}/prices")
+    assert resp.status_code == 200
+    assert [e["supermarket_locality"] for e in resp.json()] == [None, "TOMARES"]
 
 
 async def test_price_history_empty_for_product_without_purchases(
