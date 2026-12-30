@@ -1,14 +1,16 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/paged_result.dart';
 import '../models/product.dart';
 import 'api.dart';
 
 final searchQueryProvider = StateProvider<String>((ref) => '');
 
-final productSearchProvider = FutureProvider.autoDispose<List<Product>>((ref) async {
+final productSearchProvider =
+    FutureProvider.autoDispose<PagedResult<Product>>((ref) async {
   final q = ref.watch(searchQueryProvider);
-  if (q.isEmpty) return const <Product>[];
+  if (q.isEmpty) return const PagedResult(items: [], total: 0);
   final api = ref.watch(apiServiceProvider);
   final cancelToken = CancelToken();
   ref.onDispose(() => cancelToken.cancel());

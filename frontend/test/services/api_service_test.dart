@@ -44,20 +44,22 @@ void main() {
             {'id': 'p1', 'name': 'Leche entera'},
             {'id': 'p2', 'name': 'Leche desnatada'},
           ],
+          'total': 120,
         }, 200),
       );
       final service = ApiService(httpClientAdapter: adapter);
 
-      final products = await service.searchProducts('leche');
+      final page = await service.searchProducts('leche');
 
-      expect(products.map((p) => p.id), ['p1', 'p2']);
+      expect(page.items.map((p) => p.id), ['p1', 'p2']);
+      expect(page.total, 120);
       expect(adapter.lastOptions?.path, '/products');
-      expect(adapter.lastOptions?.queryParameters, {'q': 'leche', 'limit': 20});
+      expect(adapter.lastOptions?.queryParameters, {'q': 'leche', 'limit': 100});
     });
 
     test('does not send X-API-Key when no key is configured', () async {
       final adapter = _FakeHttpClientAdapter(
-        (options) => _jsonBody({'items': []}, 200),
+        (options) => _jsonBody({'items': [], 'total': 0}, 200),
       );
       final service = ApiService(httpClientAdapter: adapter);
 
@@ -68,13 +70,13 @@ void main() {
 
     test('returns an empty list when there are no matches', () async {
       final adapter = _FakeHttpClientAdapter(
-        (options) => _jsonBody({'items': []}, 200),
+        (options) => _jsonBody({'items': [], 'total': 0}, 200),
       );
       final service = ApiService(httpClientAdapter: adapter);
 
-      final products = await service.searchProducts('inexistente');
+      final page = await service.searchProducts('inexistente');
 
-      expect(products, isEmpty);
+      expect(page.items, isEmpty);
     });
   });
 
@@ -115,7 +117,12 @@ void main() {
     test('parses valid entries and skips malformed ones', () async {
       final adapter = _FakeHttpClientAdapter(
         (options) => _jsonBody([
-          {'date': '2026-04-10', 'supermarket_name': 'Mercadona', 'unit_price': 1.35},
+          {
+            'ticket_id': 't1',
+            'date': '2026-04-10',
+            'supermarket_name': 'Mercadona',
+            'unit_price': 1.35,
+          },
           {'date': 'not-a-date', 'supermarket_name': 'Carrefour', 'unit_price': 1.10},
         ], 200),
       );
@@ -135,6 +142,39 @@ void main() {
       final entries = await service.getPriceHistory('p1');
 
       expect(entries, isEmpty);
+    });
+  });
+
+  group('receipts', () {
+    const ticket = {
+      'id': 't1',
+      'date': '2026-12-15',
+      'supermarket': {'name': 'MERCADONA', 'locality': 'TOMARES'},
+      'total': '23.17',
+      'drive_file_id': null,
+    };
+
+    test('asks for 50 receipts from the given position', () async {
+      final adapter = _FakeHttpClientAdapter(
+        (options) => _jsonBody({'items': [ticket], 'total': 86}, 200),
+      );
+      final page = await ApiService(httpClientAdapter: adapter).getTickets(skip: 50);
+
+      expect(page.items.single.id, 't1');
+      expect(page.total, 86);
+      expect(adapter.lastOptions?.path, '/tickets');
+      expect(adapter.lastOptions?.queryParameters, {'skip': 50, 'limit': 50});
+    });
+
+    test('gets one receipt with its lines', () async {
+      final adapter = _FakeHttpClientAdapter(
+        (options) => _jsonBody({...ticket, 'lines': []}, 200),
+      );
+      final detail = await ApiService(httpClientAdapter: adapter).getTicket('t1');
+
+      expect(detail.ticket.total, 23.17);
+      expect(detail.lines, isEmpty);
+      expect(adapter.lastOptions?.path, '/tickets/t1');
     });
   });
 }

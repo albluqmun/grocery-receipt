@@ -54,7 +54,8 @@ class _PurchaseRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(formatDate(entry.date)),
-                Text(storeLabel(entry), style: Theme.of(context).textTheme.bodySmall),
+                Text(storeLabel(entry.supermarketName, entry.supermarketLocality),
+                    style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),

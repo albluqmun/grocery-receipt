@@ -32,7 +32,8 @@ class SearchScreen extends ConsumerWidget {
                   : results.when(
                       loading: () => const Center(child: CircularProgressIndicator()),
                       error: (e, _) => Center(child: Text(friendlyErrorMessage(e))),
-                      data: (products) {
+                      data: (page) {
+                        final products = page.items;
                         if (products.isEmpty) {
                           return const Center(child: Text('Sin resultados.'));
                         }

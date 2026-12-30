@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grocery_receipt/models/paged_result.dart';
 import 'package:grocery_receipt/models/product.dart';
 import 'package:grocery_receipt/providers/product_search.dart';
 import 'package:grocery_receipt/screens/search_screen.dart';
@@ -28,8 +29,8 @@ void main() {
   });
 
   testWidgets('shows a loading indicator while searching', (tester) async {
-    final neverCompletes = Completer<List<Product>>();
-    addTearDown(() => neverCompletes.complete(const []));
+    final neverCompletes = Completer<PagedResult<Product>>();
+    addTearDown(() => neverCompletes.complete(const PagedResult(items: [], total: 0)));
 
     await pumpScreen(
       tester,
@@ -53,7 +54,8 @@ void main() {
       tester,
       overrides: [
         searchQueryProvider.overrideWith((ref) => 'leche'),
-        productSearchProvider.overrideWith((ref) async => products),
+        productSearchProvider.overrideWith(
+            (ref) async => const PagedResult(items: products, total: 2)),
       ],
     );
     await tester.pumpAndSettle();
@@ -67,7 +69,8 @@ void main() {
       tester,
       overrides: [
         searchQueryProvider.overrideWith((ref) => 'leche'),
-        productSearchProvider.overrideWith((ref) async => const <Product>[]),
+        productSearchProvider.overrideWith(
+            (ref) async => const PagedResult(items: [], total: 0)),
       ],
     );
     await tester.pumpAndSettle();

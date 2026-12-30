@@ -167,7 +167,7 @@ class PriceChart extends StatelessWidget {
     return [
       prices.map(formatPrice).join(' / '),
       formatDate(point.date),
-      ...{for (final e in point.entries) storeLabel(e)},
+      ...{for (final e in point.entries) storeLabel(e.supermarketName, e.supermarketLocality)},
     ].join('\n');
   }
 }

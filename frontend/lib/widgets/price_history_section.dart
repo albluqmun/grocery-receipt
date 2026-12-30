@@ -41,7 +41,7 @@ class _PriceHistorySectionState extends State<PriceHistorySection> {
         children: [
           price,
           Text(formatDate(entries.single.date)),
-          Text(storeLabel(entries.single)),
+          Text(storeLabel(entries.single.supermarketName, entries.single.supermarketLocality)),
           const SizedBox(height: 16),
           const Text('Solo una compra. La gráfica aparecerá con la segunda.'),
         ],
