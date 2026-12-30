@@ -30,11 +30,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _fieldKey = GlobalKey();
   late final TextEditingController _controller;
 
+  /// From the text, not the query: the query changes only after the debounce.
+  late bool _searching;
+
+  bool get _hasText => _controller.text.trim().isNotEmpty;
+
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: ref.read(searchQueryProvider))
-      ..addListener(() => setState(() {}));
+      ..addListener(_onTextChanged);
+    _searching = _hasText;
+  }
+
+  // Only when the layout changes: not on every letter, with its list of results.
+  void _onTextChanged() {
+    if (_hasText != _searching) setState(() => _searching = _hasText);
   }
 
   @override
@@ -56,9 +67,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (query.isEmpty && _controller.text.isNotEmpty) _controller.clear();
     });
 
-    // The text, not the query: the query changes only after the debounce.
-    final searching = _controller.text.trim().isNotEmpty;
-    return Scaffold(body: searching ? _search() : _cover());
+    return Scaffold(body: _searching ? _search() : _cover());
   }
 
   Widget _cover() {
@@ -123,11 +132,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: ContentWidth(
                 child: Row(
                   children: [
-                    IconButton(
-                      tooltip: 'Ir a la portada',
-                      onPressed: _controller.clear,
-                      icon: const AppLogo(size: 44),
-                    ),
+                    HomeLogoButton(size: 44, onPressed: _controller.clear),
                     const SizedBox(width: 4),
                     Expanded(child: _field),
                   ],

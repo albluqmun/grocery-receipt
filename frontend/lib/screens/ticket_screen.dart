@@ -80,10 +80,7 @@ class _TicketHeader extends StatelessWidget {
               style: textTheme.titleMedium,
             ),
             Text(formatDate(ticket.date), style: textTheme.bodySmall),
-            Text(
-              formatPrice(ticket.total),
-              style: textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
+            Text(formatPrice(ticket.total), style: textTheme.displaySmall),
             if (driveFileId != null) ...[
               const SizedBox(height: 12),
               // A real link and not launchUrl: the browser does not block it.

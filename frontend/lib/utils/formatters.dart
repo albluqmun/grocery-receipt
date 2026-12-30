@@ -1,8 +1,5 @@
 import 'package:intl/intl.dart';
 
-const _months = [
-  'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
-];
 const _fullMonths = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
@@ -18,6 +15,9 @@ String formatPrice(double price) => _price.format(price);
 
 String formatDate(DateTime date) => _date.format(date);
 
+/// Three letter month, e.g. `sep`.
+String _month(DateTime date) => _fullMonths[date.month - 1].substring(0, 3);
+
 /// Whole quantities without decimals, the rest (weights) with three.
 String formatQuantity(double quantity) =>
     (quantity == quantity.roundToDouble() ? _units : _weight).format(quantity);
@@ -26,14 +26,14 @@ String formatQuantity(double quantity) =>
 String formatFullMonth(DateTime date) => '${_fullMonths[date.month - 1]} ${date.year}';
 
 /// Month and year, e.g. `sep 2024`.
-String formatMonth(DateTime date) => '${_months[date.month - 1]} ${date.year}';
+String formatMonth(DateTime date) => '${_month(date)} ${date.year}';
 
 /// Month and two-digit year, e.g. `sep 24`.
 String formatShortMonth(DateTime date) =>
-    '${_months[date.month - 1]} ${(date.year % 100).toString().padLeft(2, '0')}';
+    '${_month(date)} ${(date.year % 100).toString().padLeft(2, '0')}';
 
 /// Day and month, e.g. `6 dic`.
-String formatDayMonth(DateTime date) => '${date.day} ${_months[date.month - 1]}';
+String formatDayMonth(DateTime date) => '${date.day} ${_month(date)}';
 
 /// Turns an upper case name into title case, keeping Spanish connectors in lower case.
 String capitalizeName(String name) {

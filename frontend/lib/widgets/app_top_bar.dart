@@ -25,13 +25,12 @@ class AppTopBar extends ConsumerWidget implements PreferredSizeWidget {
       ),
       title: Text(title),
       actions: [
-        IconButton(
-          tooltip: 'Ir a la portada',
+        HomeLogoButton(
+          size: 36,
           onPressed: () {
             ref.read(searchQueryProvider.notifier).state = '';
             context.go('/');
           },
-          icon: const AppLogo(size: 36),
         ),
         const SizedBox(width: 4),
       ],

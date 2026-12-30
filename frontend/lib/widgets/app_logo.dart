@@ -25,3 +25,20 @@ class AppLogo extends StatelessWidget {
     );
   }
 }
+
+/// The logo as a button, announced as the way home.
+class HomeLogoButton extends StatelessWidget {
+  final double size;
+  final VoidCallback onPressed;
+
+  const HomeLogoButton({super.key, required this.size, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Ir a la portada',
+      onPressed: onPressed,
+      icon: AppLogo(size: size),
+    );
+  }
+}

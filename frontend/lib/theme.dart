@@ -37,7 +37,10 @@ final appTheme = ThemeData(
     onSecondaryContainer: AppColors.selectedText,
   ),
   scaffoldBackgroundColor: AppColors.page,
-  textTheme: const TextTheme(bodySmall: TextStyle(color: AppColors.muted)),
+  textTheme: const TextTheme(
+    displaySmall: TextStyle(fontWeight: FontWeight.w700), // the big prices
+    bodySmall: TextStyle(color: AppColors.muted),
+  ),
   appBarTheme: const AppBarTheme(
     backgroundColor: AppColors.navy,
     foregroundColor: Colors.white,

@@ -32,8 +32,7 @@ class _PriceHistorySectionState extends State<PriceHistorySection> {
     }
 
     final evolution = buildPriceEvolution(entries, _period);
-    final priceStyle =
-        Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700);
+    final priceStyle = Theme.of(context).textTheme.displaySmall;
     // A chart needs two different dates.
     final hasChart = entries.first.date != entries.last.date;
 

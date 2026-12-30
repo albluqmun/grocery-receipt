@@ -42,44 +42,32 @@ class ApiService {
     int limit = 100,
     CancelToken? cancelToken,
   }) async {
-    final resp = await _dio.get<Map<String, dynamic>>(
+    final data = await _get<Map<String, dynamic>>(
       '/products',
       queryParameters: {'q': query, 'limit': limit},
       cancelToken: cancelToken,
     );
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
     return PagedResult.fromJson(data, Product.fromJson);
   }
 
   Future<PagedResult<Ticket>> getTickets({int skip = 0, int limit = 50}) async {
-    final resp = await _dio.get<Map<String, dynamic>>(
+    final data = await _get<Map<String, dynamic>>(
       '/tickets',
       queryParameters: {'skip': skip, 'limit': limit},
     );
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
     return PagedResult.fromJson(data, Ticket.fromJson);
   }
 
   Future<TicketDetail> getTicket(String id) async {
-    final resp = await _dio.get<Map<String, dynamic>>('/tickets/$id');
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
-    return TicketDetail.fromJson(data);
+    return TicketDetail.fromJson(await _get<Map<String, dynamic>>('/tickets/$id'));
   }
 
   Future<Product> getProduct(String id) async {
-    final resp = await _dio.get<Map<String, dynamic>>('/products/$id');
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
-    return Product.fromJson(data);
+    return Product.fromJson(await _get<Map<String, dynamic>>('/products/$id'));
   }
 
   Future<List<PriceHistoryEntry>> getPriceHistory(String id) async {
-    final resp = await _dio.get<List<dynamic>>('/products/$id/prices');
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
+    final data = await _get<List<dynamic>>('/products/$id/prices');
     final entries = <PriceHistoryEntry>[];
     for (final raw in data) {
       try {
@@ -89,5 +77,20 @@ class ApiService {
       }
     }
     return entries;
+  }
+
+  Future<T> _get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    CancelToken? cancelToken,
+  }) async {
+    final resp = await _dio.get<T>(
+      path,
+      queryParameters: queryParameters,
+      cancelToken: cancelToken,
+    );
+    final data = resp.data;
+    if (data == null) throw Exception('Respuesta vacía del servidor.');
+    return data;
   }
 }
