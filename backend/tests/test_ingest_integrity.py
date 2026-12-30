@@ -34,12 +34,6 @@ def _fake_settings(monkeypatch):
     monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
 
 
-@pytest.fixture(autouse=True)
-def _no_enrichment():
-    with patch("app.services.receipt.enrich_products", new_callable=AsyncMock) as m:
-        yield m
-
-
 async def _count(db: AsyncSession, model) -> int:
     return (await db.execute(select(func.count()).select_from(model))).scalar_one()
 

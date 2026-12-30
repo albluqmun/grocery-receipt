@@ -8,9 +8,11 @@ from urllib.parse import urlparse
 import asyncpg
 import pytest
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 from alembic import command as _command
 from app.core.config import settings
+from app.main import alembic_config
 
 MIG_DB = "grocery_receipt_migtest"
 
@@ -73,6 +75,11 @@ def alembic_cfg():
     )
     yield cfg
     _admin(f'DROP DATABASE IF EXISTS "{MIG_DB}" WITH (FORCE)')
+
+
+def test_alembic_config_does_not_depend_on_cwd(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert ScriptDirectory.from_config(alembic_config()).get_current_head() == "0007"
 
 
 def test_0003_preserves_category_data_on_upgrade_and_downgrade(alembic_cfg):

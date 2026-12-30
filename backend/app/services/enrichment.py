@@ -153,11 +153,7 @@ async def _match_and_apply(
     return enriched, errors
 
 
-async def enrich_products(
-    db: AsyncSession,
-    products: list[Product],
-    supermarket_hint: str | None = None,
-) -> EnrichmentResult:
+async def enrich_products(db: AsyncSession, products: list[Product]) -> EnrichmentResult:
     """Enrich a list of products with Open Food Facts data via Gemini matching."""
     pending = [p for p in products if p.off_synced_at is None]
     skipped = len(products) - len(pending)
@@ -165,7 +161,7 @@ async def enrich_products(
     if not pending:
         return EnrichmentResult(processed=0, enriched=0, not_found=0, skipped=skipped)
 
-    supermarkets = {p: supermarket_hint or await _last_supermarket(db, p) for p in pending}
+    supermarkets = {p: await _last_supermarket(db, p) for p in pending}
     async with httpx.AsyncClient(timeout=OFF_TIMEOUT) as client:
         searched, errored = await _search_candidates(supermarkets, client)
         enriched, errors = await _match_and_apply(db, searched, supermarkets, client)

@@ -25,12 +25,6 @@ def _fake_settings(monkeypatch):
     monkeypatch.setattr(settings, "google_drive_folder_id", "fake-folder-id")
 
 
-@pytest.fixture(autouse=True)
-def _no_enrichment():
-    with patch("app.services.receipt.enrich_products", new_callable=AsyncMock) as m:
-        yield m
-
-
 def test_client_has_timeout_and_retries(monkeypatch):
     monkeypatch.setattr(gemini, "_client", None)
     monkeypatch.setattr(settings, "gemini_timeout_seconds", 42)

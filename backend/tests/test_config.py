@@ -27,6 +27,7 @@ def test_settings_repr_hides_secrets():
         "database_url",
         "database_url_test",
         "gemini_api_key",
+        "google_drive_credentials_json",
         "api_key",
         "docs_password",
         "cron_secret",

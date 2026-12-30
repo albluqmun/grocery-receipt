@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", repr=False)
     gemini_model: str = "gemini-3.1-flash-lite"
     google_drive_credentials_path: str = ""
+    google_drive_credentials_json: str = Field(default="", repr=False)
     google_drive_folder_id: str = ""
     gemini_batch_limit: int = 0
     gemini_timeout_seconds: int = 60
@@ -33,6 +34,11 @@ class Settings(BaseSettings):
 
     # Values pasted into a hosting dashboard often carry a trailing space or newline.
     model_config = {"env_file": ".env", "extra": "ignore", "str_strip_whitespace": True}
+
+    @property
+    def drive_configured(self) -> bool:
+        has_credentials = self.google_drive_credentials_json or self.google_drive_credentials_path
+        return bool(has_credentials and self.google_drive_folder_id)
 
 
 settings = Settings()

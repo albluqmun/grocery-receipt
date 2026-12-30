@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 import logging
 
 import httpx
@@ -39,9 +40,14 @@ def _get_service():
     """Lazily initialize the Google Drive API service (singleton)."""
     global _service
     if _service is None:
-        credentials = service_account.Credentials.from_service_account_file(
-            settings.google_drive_credentials_path, scopes=SCOPES
-        )
+        if settings.google_drive_credentials_json:
+            credentials = service_account.Credentials.from_service_account_info(
+                json.loads(settings.google_drive_credentials_json), scopes=SCOPES
+            )
+        else:
+            credentials = service_account.Credentials.from_service_account_file(
+                settings.google_drive_credentials_path, scopes=SCOPES
+            )
         _service = build("drive", "v3", credentials=credentials)
     return _service
 

@@ -516,9 +516,9 @@ class TestEnrichProducts:
                 image_url="https://images.openfoodfacts.org/example.jpg",
             ),
         ]
-        mock_match.return_value = {"CACAHUETE SIN SAL (MERCADONA)": "8480000340313"}
+        mock_match.return_value = {"CACAHUETE SIN SAL": "8480000340313"}
 
-        result = await enrich_products(db_session, [product], supermarket_hint="MERCADONA")
+        result = await enrich_products(db_session, [product])
 
         assert result.processed == 1
         assert result.enriched == 1
@@ -534,22 +534,22 @@ class TestEnrichProducts:
     async def test_links_the_same_name_without_asking_gemini(
         self, mock_search: AsyncMock, mock_match: AsyncMock, db_session: AsyncSession
     ):
-        same = await _create_product(db_session, "MOSTAZA CLÁSICA")
+        same = await _create_product_with_ticket(db_session, "MOSTAZA CLÁSICA")
         unsure = await _create_product(db_session, "Q. UNTAR SUAVE")
         spread = OFFCandidate(code="8480000512031", product_name="Queso crema suave")
         mock_search.side_effect = [
             [OFFCandidate(code="8480000158864", product_name="Mostaza Clásica")],
             [spread],
         ]
-        mock_match.return_value = {"Q. UNTAR SUAVE (MERCADONA)": None}
+        mock_match.return_value = {"Q. UNTAR SUAVE": None}
 
         with patch("app.services.enrichment.asyncio.sleep", new_callable=AsyncMock):
-            result = await enrich_products(db_session, [same, unsure], "MERCADONA")
+            result = await enrich_products(db_session, [same, unsure])
 
         assert (result.enriched, result.not_found, result.failed) == (1, 1, False)
         assert same.off_code == "8480000158864"
         assert unsure.off_code is None
-        mock_match.assert_awaited_once_with({"Q. UNTAR SUAVE (MERCADONA)": [spread]})
+        mock_match.assert_awaited_once_with({"Q. UNTAR SUAVE": [spread]})
 
     @patch("app.services.enrichment.match_products_with_off", new_callable=AsyncMock)
     @patch("app.services.enrichment.search_products", new_callable=AsyncMock)
@@ -880,45 +880,29 @@ class TestEnrichEndpoints:
 
 
 # ---------------------------------------------------------------------------
-# Ticket upload enrichment tests
+# Products of a new receipt
 # ---------------------------------------------------------------------------
 
 
-class TestTicketUploadEnrichment:
-    @patch("app.api.tickets.extract_receipt_from_pdf", new_callable=AsyncMock)
-    @patch("app.services.receipt.enrich_products", new_callable=AsyncMock)
-    async def test_upload_triggers_enrichment(
-        self,
-        mock_enrich: AsyncMock,
-        mock_extract: AsyncMock,
-        client: AsyncClient,
-    ):
-        mock_extract.return_value = make_extracted_receipt()
-        mock_enrich.return_value = EnrichmentResult(processed=1, enriched=1, not_found=0, skipped=0)
+@patch("app.services.enrichment.search_products", new_callable=AsyncMock, return_value=[])
+@patch("app.api.tickets.extract_receipt_from_pdf", new_callable=AsyncMock)
+async def test_upload_leaves_products_pending(
+    mock_extract: AsyncMock, mock_search: AsyncMock, client: AsyncClient, db_session: AsyncSession
+):
+    mock_extract.return_value = make_extracted_receipt()
 
-        resp = await client.post(f"{TICKETS_BASE}/upload", files=_pdf_upload())
+    resp = await client.post(f"{TICKETS_BASE}/upload", files=_pdf_upload())
 
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["products_enriched"] == 1
-        mock_enrich.assert_called_once()
+    assert resp.status_code == 200
+    assert "products_enriched" not in resp.json()
+    mock_search.assert_not_called()
+    product = await db_session.scalar(select(Product))
+    assert product.off_synced_at is None
 
-    @patch("app.api.tickets.extract_receipt_from_pdf", new_callable=AsyncMock)
-    @patch("app.services.receipt.enrich_products", new_callable=AsyncMock)
-    async def test_upload_succeeds_when_enrichment_fails(
-        self,
-        mock_enrich: AsyncMock,
-        mock_extract: AsyncMock,
-        client: AsyncClient,
-    ):
-        mock_extract.return_value = make_extracted_receipt()
-        mock_enrich.side_effect = Exception("Gemini down")
+    resp = await client.post(f"{PRODUCTS_BASE}/enrich")
 
-        resp = await client.post(f"{TICKETS_BASE}/upload", files=_pdf_upload())
-
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["products_enriched"] == 0
+    assert resp.json()["processed"] == 1
+    assert mock_search.call_args.args == ("LECHE ENTERA", "MERCADONA")
 
 
 # ---------------------------------------------------------------------------

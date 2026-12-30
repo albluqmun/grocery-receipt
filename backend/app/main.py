@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from alembic.config import Config
 from fastapi import Depends, FastAPI
@@ -22,9 +23,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(nam
 logger = logging.getLogger(__name__)
 
 
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+def alembic_config() -> Config:
+    """Alembic configuration with absolute paths: the host decides the working directory."""
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    return cfg
+
+
 def _run_migrations() -> None:
-    cfg = Config("alembic.ini")
-    command.upgrade(cfg, "head")
+    command.upgrade(alembic_config(), "head")
 
 
 @asynccontextmanager
@@ -69,5 +79,5 @@ app.include_router(google_drive_router, prefix="/api/v1")
 if not settings.gemini_api_key:
     logger.warning("GEMINI_API_KEY not set — PDF ticket extraction will be unavailable")
 
-if not settings.google_drive_credentials_path or not settings.google_drive_folder_id:
+if not settings.drive_configured:
     logger.warning("Google Drive not configured — Drive sync will be unavailable")
