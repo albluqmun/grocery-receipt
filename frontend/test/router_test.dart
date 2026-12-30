@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grocery_receipt/models/product.dart';
 
@@ -27,7 +28,7 @@ void main() {
   }
 
   testWidgets('the logo goes home from any screen', (tester) async {
-    for (final location in ['/ticket/t1']) {
+    for (final location in ['/tickets', '/ticket/t1']) {
       await pumpApp(tester, sampleApi(), location: location);
       await tap(tester, logo);
       expect(currentUrl(), '/');
@@ -35,11 +36,27 @@ void main() {
   });
 
   testWidgets('back goes home after opening a URL directly', (tester) async {
-    for (final location in ['/ticket/t1']) {
+    for (final location in ['/tickets', '/ticket/t1']) {
       await pumpApp(tester, sampleApi(), location: location);
       expect(currentUrl(), location);
       await tap(tester, back);
       expect(currentUrl(), '/');
     }
+  });
+
+  testWidgets('back to the receipts keeps the pages loaded and the position', (tester) async {
+    final api = FakeApi(tickets: [
+      for (var i = 0; i < 60; i++) ticket('t$i', '2026-12-15', total: i + 1),
+    ]);
+    await pumpApp(tester, api, location: '/tickets');
+    for (var i = 0; i < 2; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -20000));
+      await tester.pumpAndSettle();
+    }
+    await tap(tester, find.text('60,00\u00A0€'));
+    expect(currentUrl(), '/ticket/t59');
+    await tap(tester, back);
+    expect(find.text('60,00\u00A0€'), findsOneWidget);
+    expect(api.skips, [0, 50]);
   });
 }
