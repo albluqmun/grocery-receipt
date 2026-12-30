@@ -281,8 +281,9 @@ Checks on the real thing, before calling the epic done:
 
 1. Backend changes, with their tests and the Vercel configuration.
 2. The Neon project, the data and its check.
-3. The Healthchecks.io checks, the Vercel project and its variables, then merge and deploy, then the
-   checks without credentials.
+3. The Healthchecks.io checks, then merge, then the Vercel project and its variables, then the checks
+   without credentials. The merge goes first: importing the project deploys `main` at once, and the old
+   `main` leaves Swagger public.
 4. The Android project, the tools, the signing key and the APK.
 5. The guide, written along the way, and `CLAUDE.md`.
 
