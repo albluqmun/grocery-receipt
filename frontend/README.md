@@ -1,6 +1,6 @@
-# Grocery Receipt — Flutter Web Client
+# Grocery Receipt — Flutter Client
 
-Frontend para el tracker de precios de supermercado. Web only (Chrome).
+Frontend para el tracker de precios de supermercado. Web (Chrome) para desarrollar y Android para el móvil.
 
 ## Requisitos
 
@@ -32,3 +32,14 @@ flutter build web --release \
 ```
 
 El artefacto queda en `build/web/`.
+
+## APK de Android
+
+```bash
+cp config/prod.example.json config/prod.json   # y rellenarlo; no se sube al repo
+flutter build apk --release --dart-define-from-file=config/prod.json
+```
+
+Hace falta la clave de firma. Los pasos completos están en [`docs/deploy.md`](../docs/deploy.md).
+
+El icono se regenera con `dart run flutter_launcher_icons`.

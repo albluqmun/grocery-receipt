@@ -1,7 +1,7 @@
 name: grocery_receipt
-description: "Grocery receipt price tracker — Flutter web client."
+description: "Grocery receipt price tracker — Flutter client."
 publish_to: 'none'
-version: 0.1.0
+version: 1.0.0+1
 
 environment:
   sdk: ^3.5.0
@@ -24,8 +24,18 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.0
 
 flutter:
   uses-material-design: true
   assets:
     - assets/logo.svg
+
+# Android icon, generated with: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  image_path: web/icons/Icon-512.png
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: web/icons/Icon-maskable-512.png
+  # Keeps the whole drawing inside the circle that every phone shows
+  adaptive_icon_foreground_inset: 12

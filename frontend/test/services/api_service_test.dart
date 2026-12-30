@@ -57,6 +57,18 @@ void main() {
       expect(adapter.lastOptions?.queryParameters, {'q': 'leche', 'limit': 100});
     });
 
+    test('waits long enough for a sleeping server', () async {
+      final adapter = _FakeHttpClientAdapter(
+        (options) => _jsonBody({'items': [], 'total': 0}, 200),
+      );
+      final service = ApiService(httpClientAdapter: adapter);
+
+      await service.searchProducts('leche');
+
+      expect(adapter.lastOptions?.connectTimeout, const Duration(seconds: 15));
+      expect(adapter.lastOptions?.receiveTimeout, const Duration(seconds: 30));
+    });
+
     test('does not send X-API-Key when no key is configured', () async {
       final adapter = _FakeHttpClientAdapter(
         (options) => _jsonBody({'items': [], 'total': 0}, 200),
