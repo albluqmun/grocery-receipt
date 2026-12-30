@@ -24,5 +24,18 @@ void main() {
 
       expect(entry.unitPrice, 1.35);
     });
+
+    test('parses the locality, tolerating null and a missing key', () {
+      PriceHistoryEntry parse(Map<String, dynamic> extra) => PriceHistoryEntry.fromJson({
+            'date': '2026-04-10',
+            'supermarket_name': 'Mercadona',
+            'unit_price': 1.35,
+            ...extra,
+          });
+
+      expect(parse({'supermarket_locality': 'TOMARES'}).supermarketLocality, 'TOMARES');
+      expect(parse({'supermarket_locality': null}).supermarketLocality, isNull);
+      expect(parse({}).supermarketLocality, isNull);
+    });
   });
 }
