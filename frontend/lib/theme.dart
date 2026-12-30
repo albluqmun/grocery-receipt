@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Colours of the logo and their companions. Each logo colour has one job: navy for the
 /// header, text and chart line; blue for what can be tapped; orange for a price rise and
@@ -46,6 +47,12 @@ final appTheme = ThemeData(
     foregroundColor: Colors.white,
     elevation: 0,
     scrolledUnderElevation: 0,
+    // Without it the bar sets the browser's theme colour to transparent.
+    systemOverlayStyle: SystemUiOverlayStyle(
+      statusBarColor: AppColors.navy,
+      statusBarBrightness: Brightness.dark,
+      statusBarIconBrightness: Brightness.light,
+    ),
   ),
   cardTheme: CardThemeData(
     color: Colors.white,

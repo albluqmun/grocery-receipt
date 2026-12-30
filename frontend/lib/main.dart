@@ -16,6 +16,7 @@ class GroceryReceiptApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'Grocery Receipt',
+      color: AppColors.navy, // the browser's theme colour
       theme: appTheme,
       locale: const Locale('es'),
       supportedLocales: const [Locale('es')],
