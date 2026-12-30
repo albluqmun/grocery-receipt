@@ -23,6 +23,8 @@ backups/
 
 # Environment
 .env
+.env.*
+!.env.example
 
 # IDE
 .vscode/
