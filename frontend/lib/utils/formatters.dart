@@ -21,6 +21,9 @@ String formatMonth(DateTime date) => '${_months[date.month - 1]} ${date.year}';
 String formatShortMonth(DateTime date) =>
     '${_months[date.month - 1]} ${(date.year % 100).toString().padLeft(2, '0')}';
 
+/// Day and month, e.g. `6 dic`.
+String formatDayMonth(DateTime date) => '${date.day} ${_months[date.month - 1]}';
+
 /// Turns an upper case name into title case, keeping Spanish connectors in lower case.
 String capitalizeName(String name) {
   final words = name.toLowerCase().split(' ').where((w) => w.isNotEmpty).toList();

@@ -7,7 +7,8 @@ import '../utils/formatters.dart';
 import '../utils/price_evolution.dart';
 
 const _height = 190.0;
-const _axisSteps = [.05, .1, .2, .25, .5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0];
+// .02 is for one cent changes: with .05 both labels would land on the excluded edges.
+const _axisSteps = [.02, .05, .1, .2, .25, .5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0];
 
 /// Step line of the price over time. The period must be longer than zero days.
 class PriceChart extends StatelessWidget {
@@ -25,6 +26,11 @@ class PriceChart extends StatelessWidget {
     double daysFromStart(DateTime date) => (dayNumber(date) - dayNumber(start)).toDouble();
     final pointsByDay = {for (final p in points) daysFromStart(p.date): p};
     final span = daysFromStart(evolution.latest.date);
+
+    DateTime dateAt(double day) => DateTime(start.year, start.month, start.day + day.round());
+    // Start, middle and end. Days instead of months when a month would repeat.
+    final axisMonths = {for (final day in [0.0, span / 2, span]) formatShortMonth(dateAt(day))};
+    final formatAxisDate = axisMonths.length < 3 ? formatDayMonth : formatShortMonth;
 
     final prices = [evolution.startPrice, for (final p in points) p.price];
     final lowest = prices.reduce(min);
@@ -127,17 +133,13 @@ class PriceChart extends StatelessWidget {
                 sideTitles: SideTitles(
                   showTitles: true,
                   reservedSize: 28,
-                  interval: span / 2,
+                  // A one day period has no middle.
+                  interval: span < 2 ? span : span / 2,
                   getTitlesWidget: (value, meta) => SideTitleWidget(
                     meta: meta,
                     fitInside:
                         SideTitleFitInsideData.fromTitleMeta(meta, distanceFromEdge: 0),
-                    child: Text(
-                      formatShortMonth(
-                        DateTime(start.year, start.month, start.day + value.round()),
-                      ),
-                      style: labelStyle,
-                    ),
+                    child: Text(formatAxisDate(dateAt(value)), style: labelStyle),
                   ),
                 ),
               ),

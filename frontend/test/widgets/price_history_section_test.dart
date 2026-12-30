@@ -1,3 +1,6 @@
+import 'package:fl_chart/fl_chart.dart';
+// Not exported: the only way to see whether a tooltip is showing.
+import 'package:fl_chart/src/chart/line_chart/line_chart_renderer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grocery_receipt/models/price_history_entry.dart';
@@ -81,4 +84,22 @@ void main() {
         [purchase('2026-05-01', 1), purchase('2026-03-01', 2), purchase('2026-01-01', 1)]);
     expect(find.text('Igual que en ene 2026'), findsOneWidget);
   });
+
+  // On web and desktop a tap leaves the tooltip open, so it outlives the period it came from.
+  testWidgets('switching the period forgets the touched spot', (tester) async {
+    await pumpSection(tester, history);
+    for (final period in ['1 año', 'Todo']) {
+      final chart = tester.getRect(find.byType(LineChart));
+      await tester.tapAt(chart.centerRight - const Offset(5, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(period));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.widget<LineChartLeaf>(find.byType(LineChartLeaf)).data.showingTooltipIndicators,
+        isEmpty,
+      );
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

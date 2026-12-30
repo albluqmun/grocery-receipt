@@ -69,7 +69,9 @@ class _PriceHistorySectionState extends State<PriceHistorySection> {
             ),
           ],
           const SizedBox(height: 16),
-          PriceChart(evolution: evolution),
+          // A new chart per period: fl_chart keeps the touched spots and would draw them
+          // against the new data.
+          PriceChart(key: ValueKey(_period), evolution: evolution),
         ] else
           const Text('La gráfica aparecerá cuando lo compres otro día.'),
         const SizedBox(height: 24),

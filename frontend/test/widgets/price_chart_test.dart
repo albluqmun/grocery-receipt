@@ -64,6 +64,25 @@ void main() {
     expect(find.textContaining(RegExp(r'^[a-z]{3} \d\d$')), findsNWidgets(3));
   });
 
+  testWidgets('labels days when the months would repeat', (tester) async {
+    await pumpChart(tester, [purchase('2026-12-20', 1.20), purchase('2026-11-05', 1.10)]);
+    for (final label in ['5 nov', '28 nov', '20 dic']) {
+      expect(find.text(label), findsOneWidget);
+    }
+  });
+
+  testWidgets('purchases a day apart have two date labels', (tester) async {
+    await pumpChart(tester, [purchase('2026-12-20', 1.20), purchase('2026-12-19', 1.10)]);
+    expect(find.text('19 dic'), findsOneWidget);
+    expect(find.text('20 dic'), findsOneWidget);
+  });
+
+  testWidgets('a change of one cent still has price labels', (tester) async {
+    await pumpChart(tester, [purchase('2026-05-01', 1.03), purchase('2026-01-01', 1.02)]);
+    expect(find.text('1,02\u00A0€'), findsOneWidget);
+    expect(find.text('1,04\u00A0€'), findsOneWidget);
+  });
+
   testWidgets('a price that never changed has a single label', (tester) async {
     await pumpChart(tester, [purchase('2026-05-01', 0.75), purchase('2026-01-01', 0.75)]);
     expect(find.textContaining('€'), findsOneWidget);
