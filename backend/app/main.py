@@ -11,7 +11,7 @@ from alembic import command
 from app.api.categories import router as categories_router
 from app.api.google_drive import router as google_drive_router
 from app.api.health import router as health_router
-from app.api.middleware import APIKeyMiddleware
+from app.api.middleware import AuthMiddleware
 from app.api.products import router as products_router
 from app.api.supermarkets import router as supermarkets_router
 from app.api.tickets import router as tickets_router
@@ -42,11 +42,12 @@ app = FastAPI(
     description="API para seguimiento de precios de recibos de supermercado",
     version="0.1.0",
     docs_url="/swagger",
+    redoc_url=None,
     lifespan=lifespan,
     dependencies=[Depends(api_key_header)],
 )
 
-app.add_middleware(APIKeyMiddleware)
+app.add_middleware(AuthMiddleware)
 
 _cors_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(

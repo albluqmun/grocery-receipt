@@ -16,3 +16,20 @@ def test_settings_ignore_legacy_secret_key_in_env_file(tmp_path):
 
 def test_default_gemini_model_is_not_retired():
     assert Settings(_env_file=None).gemini_model != "gemini-2.0-flash-lite"
+
+
+def test_settings_strip_pasted_whitespace():
+    assert Settings(_env_file=None, api_key=" abc\n").api_key == "abc"
+
+
+def test_settings_repr_hides_secrets():
+    secret_fields = (
+        "database_url",
+        "database_url_test",
+        "gemini_api_key",
+        "api_key",
+        "docs_password",
+        "cron_secret",
+    )
+    text = repr(Settings(_env_file=None, **dict.fromkeys(secret_fields, "hidden/value")))
+    assert "hidden/value" not in text

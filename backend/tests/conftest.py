@@ -83,12 +83,13 @@ def _run_test_migrations() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _disable_api_key(monkeypatch):
-    """Keep tests hermetic: ignore any API_KEY from the environment.
+def _disable_auth(monkeypatch):
+    """Keep tests hermetic: ignore any access secret from the environment.
 
-    Auth tests opt in explicitly by monkeypatching settings.api_key.
+    Auth tests opt in explicitly by monkeypatching the settings.
     """
-    monkeypatch.setattr(settings, "api_key", "")
+    for name in ("api_key", "docs_username", "docs_password", "cron_secret"):
+        monkeypatch.setattr(settings, name, "")
 
 
 @pytest.fixture(scope="session")
