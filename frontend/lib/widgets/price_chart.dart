@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
 import '../utils/formatters.dart';
 import '../utils/price_evolution.dart';
 
@@ -59,19 +60,25 @@ class PriceChart extends StatelessWidget {
       lineChartStepData: const LineChartStepData(
         stepDirection: LineChartStepData.stepDirectionForward,
       ),
-      color: colors.primary,
+      color: colors.onSurface,
       barWidth: 2,
       dotData: FlDotData(
         checkToShowDot: (spot, _) {
           final point = pointsByDay[spot.x];
           return point != null && (point.changed || identical(point, evolution.latest));
         },
-        getDotPainter: (_, __, ___, ____) => FlDotCirclePainter(
-          radius: 4,
-          color: colors.primary,
-          strokeWidth: 2,
-          strokeColor: colors.surface,
-        ),
+        getDotPainter: (spot, _, __, ___) {
+          final point = pointsByDay[spot.x];
+          return FlDotCirclePainter(
+            radius: 4,
+            // Orange or green for a change of price, white without one.
+            color: point == null || !point.changed
+                ? colors.surface
+                : (point.rose ? AppColors.rise : AppColors.fall),
+            strokeWidth: 2,
+            strokeColor: colors.onSurface,
+          );
+        },
       ),
     );
 
@@ -167,7 +174,7 @@ class PriceChart extends StatelessWidget {
     return [
       prices.map(formatPrice).join(' / '),
       formatDate(point.date),
-      ...{for (final e in point.entries) storeLabel(e)},
+      ...{for (final e in point.entries) storeLabel(e.supermarketName, e.supermarketLocality)},
     ].join('\n');
   }
 }

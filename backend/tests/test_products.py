@@ -1,3 +1,4 @@
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,6 +60,33 @@ async def test_update(client: AsyncClient, db_session: AsyncSession):
     assert resp.json()["name"] == "Leche entera"
 
 
+async def test_update_image_url(client: AsyncClient, db_session: AsyncSession):
+    prod = await _create_product(db_session)
+    url = f"{BASE}/{prod.id}"
+    image = "https://example.com/leche.jpg"
+
+    resp = await client.patch(url, json={"off_image_url": image})
+    assert resp.status_code == 200
+    assert resp.json()["off_image_url"] == image
+
+    resp = await client.patch(url, json={"brand": "Pascual"})
+    assert resp.json()["off_image_url"] == image
+
+    resp = await client.patch(url, json={"off_image_url": None})
+    assert resp.json()["off_image_url"] is None
+
+
+@pytest.mark.parametrize(
+    "image", ["", "leche.jpg", "ftp://example.com/a.jpg", "javascript:alert(1)"]
+)
+async def test_update_rejects_invalid_image_url(
+    client: AsyncClient, db_session: AsyncSession, image: str
+):
+    prod = await _create_product(db_session)
+    resp = await client.patch(f"{BASE}/{prod.id}", json={"off_image_url": image})
+    assert resp.status_code == 422
+
+
 async def test_update_not_found(client: AsyncClient):
     resp = await client.patch(f"{BASE}/00000000-0000-0000-0000-000000000000", json={"name": "X"})
     assert resp.status_code == 404
@@ -99,6 +127,30 @@ async def test_search_is_case_insensitive(client: AsyncClient, db_session: Async
     resp = await client.get(f"{BASE}?q=LECHE")
     assert resp.status_code == 200
     assert resp.json()["total"] == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("jamon", ["JAMÓN COCIDO"]),
+        ("JAMÓN", ["JAMÓN COCIDO"]),
+        ("café", ["CAFE MOLIDO"]),
+        ("pina", ["PIÑA"]),
+        ("platano", ["Producto X"]),  # by its OFF name
+    ],
+)
+async def test_search_ignores_accents(
+    client: AsyncClient, db_session: AsyncSession, query: str, expected: list[str]
+):
+    for name in ("JAMÓN COCIDO", "CAFE MOLIDO", "PIÑA"):
+        await _create_product(db_session, name=name)
+    prod = await _create_product(db_session, name="Producto X")
+    prod.off_name = "Plátano de Canarias"
+    await db_session.commit()
+
+    resp = await client.get(BASE, params={"q": query})
+    assert [i["name"] for i in resp.json()["items"]] == expected
+    assert resp.json()["total"] == len(expected)
 
 
 async def test_search_no_match_returns_empty(client: AsyncClient, db_session: AsyncSession):

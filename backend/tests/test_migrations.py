@@ -115,6 +115,14 @@ def test_new_indexes_upgrade_and_downgrade(alembic_cfg):
     assert "ix_product_categories_category_id" in names
 
 
+def test_0007_unaccent_upgrade_and_downgrade(alembic_cfg):
+    installed = "SELECT 1 FROM pg_extension WHERE extname = 'unaccent'"
+    command.upgrade(alembic_cfg, "head")
+    assert _query(installed)
+    command.downgrade(alembic_cfg, "0006")
+    assert not _query(installed)
+
+
 def test_models_match_migrations(alembic_cfg):
     """Equivalent of `alembic check`: autogenerate must find no pending changes."""
     command.upgrade(alembic_cfg, "head")

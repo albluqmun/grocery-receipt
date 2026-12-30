@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.schemas.pagination import PaginatedResponse
 from app.schemas.receipt import ReceiptUploadResponse
-from app.schemas.ticket import TicketRead
+from app.schemas.ticket import TicketDetailRead, TicketRead
 from app.services import ticket as ticket_service
 from app.services.gemini import ReceiptParseError, extract_receipt_from_pdf
 from app.services.receipt import (
@@ -103,12 +103,14 @@ async def list_tickets(
     return PaginatedResponse(items=items, total=total, skip=skip, limit=limit)
 
 
-@router.get("/{ticket_id}", response_model=TicketRead)
+@router.get("/{ticket_id}", response_model=TicketDetailRead)
 async def get_ticket(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     ticket = await ticket_service.get_by_id(db, ticket_id)
     if not ticket:
         raise not_found("Ticket")
-    return ticket
+    lines = await ticket_service.get_lines(db, ticket_id)
+    # Not model_validate(ticket): TicketDetailRead would read ticket.lines, which is not loaded
+    return TicketDetailRead(**TicketRead.model_validate(ticket).model_dump(), lines=lines)
 
 
 @router.delete("/{ticket_id}", status_code=status.HTTP_204_NO_CONTENT)

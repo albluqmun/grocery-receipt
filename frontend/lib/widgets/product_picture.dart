@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'product_image.dart';
+
 /// Small product picture that shows across the screen on tap.
 class ProductPicture extends StatelessWidget {
   final String? url;
@@ -9,21 +11,11 @@ class ProductPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = this.url;
-    final box = ClipRRect(
+    final box = ProductThumbnail(
       key: const ValueKey('product-picture'),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: 56,
-        height: 56,
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: url == null
-            ? const Icon(Icons.shopping_bag_outlined)
-            : Image.network(
-                url,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
-              ),
-      ),
+      url: url,
+      size: 56,
+      fit: BoxFit.contain,
     );
     if (url == null) return box;
 
@@ -70,12 +62,7 @@ class _LargePicture extends StatelessWidget {
                     child: AspectRatio(
                       key: const ValueKey('large-picture'),
                       aspectRatio: 1,
-                      child: Image.network(
-                        url,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.image_not_supported, color: Colors.white),
-                      ),
+                      child: ProductImage(url: url, fit: BoxFit.contain, errorColor: Colors.white),
                     ),
                   ),
                 ),

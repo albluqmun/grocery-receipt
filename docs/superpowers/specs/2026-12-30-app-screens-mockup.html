@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App screens mockup (invented data)</title>
+<style>
+  :root { color-scheme: light; --navy:#182538; --blue:#1E56F2; --bg:#EEF2F8; --line:#E0E6EF; --muted:#5B6779; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Roboto, system-ui, -apple-system, sans-serif; background: #D9DDE4; color: var(--navy); padding: 28px 24px 48px; line-height: 1.4; }
+  .intro { max-width: 1280px; margin: 0 auto 22px; }
+  .intro h1 { font-size: 24px; margin-bottom: 6px; }
+  .grid { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 24px 16px; }
+  .col h2 { font-size: 17px; }
+  .col > p { font-size: 13.5px; color: #3F4B5E; min-height: 60px; margin: 2px 0 10px; }
+
+  .phone { width: 100%; max-width: 312px; height: 640px; border-radius: 28px; border: 6px solid #0c121c; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; font-size: 14px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .bar { height: 54px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--navy); color: #fff; font-size: 18px; font-weight: 500; }
+  .bar .t { flex: 1; }
+  .bar .back { display: grid; place-items: center; width: 32px; height: 40px; }
+  .chip { width: 36px; height: 36px; border-radius: 10px; background: #fff; display: grid; place-items: center; }
+  .scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .scroll > * { flex: none; }
+  .panel { background: #fff; border-radius: 14px; padding: 12px; border: 1px solid var(--line); }
+  .panel.list { padding: 0 12px; }
+
+  /* home */
+  .home { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .hero { display: flex; flex-direction: column; align-items: center; padding: 70px 0 52px; background: var(--navy); color: #fff; }
+  .hero .mark { width: 148px; height: 148px; display: grid; place-items: center; border-radius: 40px; background: #fff; }
+  .hero .mark svg { width: 120px; height: 120px; }
+  .appname { font-size: 22px; font-weight: 700; margin-top: 14px; }
+  .form { padding: 0 18px; margin-top: -25px; display: flex; flex-direction: column; gap: 14px; }
+  .search { height: 50px; border-radius: 14px; background: #fff; border: 1px solid #C3CDDC; display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--muted); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 15px; color: var(--navy); background: none; }
+  .search .x { font-size: 20px; line-height: 1; padding: 6px; display: none; }
+  .btn { height: 48px; border-radius: 14px; background: var(--blue); color: #fff; font-weight: 600; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 9px; }
+  .results { display: none; }
+  .searching .hero { padding: 10px 12px; align-items: flex-start; }
+  .searching .hero .mark { width: 46px; height: 46px; border-radius: 12px; }
+  .searching .hero .mark svg { width: 38px; height: 38px; }
+  .searching .appname, .searching .btn { display: none; }
+  .searching .form { margin-top: -56px; padding: 0 12px 0 68px; }
+  .searching .search { height: 46px; }
+  .searching .search .x { display: block; }
+  .searching .results { display: block; flex: 1; overflow-y: auto; padding: 22px 12px 12px; }
+
+  /* content */
+  .item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item .l { flex: 1; min-width: 0; }
+  .item .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .item .r .pill { padding: 0 7px; font-size: 11.5px; }
+  .strong { font-weight: 500; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .chev { color: var(--blue); font-size: 20px; line-height: 1; }
+  .month { font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 4px 0; margin-bottom: -6px; }
+  .pic { width: 50px; height: 50px; border-radius: 10px; background: var(--bg); display: grid; place-items: center; flex: none; }
+  .pic.s { width: 40px; height: 40px; }
+  .prod { display: flex; gap: 12px; align-items: center; }
+  .prod b { font-size: 16px; display: block; }
+  .big { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -.5px; }
+  .outline { width: 100%; height: 42px; margin-top: 12px; border-radius: 12px; border: 1.5px solid var(--blue); color: var(--blue); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 99px; padding: 2px 9px; font-size: 12.5px; font-weight: 600; }
+  .up { background: #FFF1DC; color: #8A4A00; } .down { background: #DFF5EB; color: #0A6B43; }
+  .head { display: flex; justify-content: space-between; font-weight: 600; padding: 12px 0 8px; border-bottom: 1px solid var(--line); }
+  .seg { display: inline-flex; border: 1px solid #C3CDDC; border-radius: 99px; overflow: hidden; font-size: 12.5px; margin-bottom: 8px; }
+  .seg span { padding: 4px 14px; } .seg .on { background: #E1E9FE; color: #1540B8; font-weight: 600; }
+  .more { text-align: center; padding: 6px 0 10px; }
+</style>
+</head>
+<body>
+  <div class="intro">
+    <h1>El resto de pantallas con la opción B</h1>
+    <p>Los cuatro móviles funcionan: toca, desplázate y escribe dentro de cualquiera. Los datos son inventados, y todos los tickets y productos enseñan el mismo contenido.</p>
+  </div>
+  <div class="grid">
+    <div class="col"><h2>1 · Portada al buscar</h2><p>Al escribir, el logo se encoge y salen los resultados. Con la × vuelve la portada completa.</p><div class="phone" data-start="home"></div></div>
+    <div class="col"><h2>2 · Tickets</h2><p>Localidad, fecha y total, separados por mes. Al llegar al final se cargan 50 más.</p><div class="phone" data-start="tickets"></div></div>
+    <div class="col"><h2>3 · Ticket</h2><p>Productos por orden alfabético, con el importe pagado. «Ver PDF» lo abre en Drive.</p><div class="phone" data-start="ticket"></div></div>
+    <div class="col"><h2>4 · Producto</h2><p>Lo de ahora con los colores nuevos. Cada compra lleva a su ticket.</p><div class="phone" data-start="product"></div></div>
+  </div>
+
+<script>
+const logo = `<svg width="30" height="30" viewBox="40 42 178 178" role="img" aria-label="Grocery Receipt">
+  <rect x="108" y="126" width="14" height="32" rx="2" fill="#1E56F2"/><rect x="132" y="112" width="14" height="46" rx="2" fill="#1E56F2"/><rect x="156" y="96" width="14" height="62" rx="2" fill="#1E56F2"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M52 72 H72 L92 158 H178 L194 102 H80" stroke="#182538" stroke-width="14"/><path d="M52 72 H72 L92 158 H178 L194 102 H80" stroke="#12B370" stroke-width="6"/>
+  <path d="M84 128 H186" stroke="#182538" stroke-width="10"/><path d="M84 128 H186" stroke="#12B370" stroke-width="4"/>
+  <path d="M92 158 L84 180 H168" stroke="#182538" stroke-width="12"/><path d="M92 158 L84 180 H168" stroke="#12B370" stroke-width="5"/></g>
+  <circle cx="102" cy="198" r="14" fill="#1E56F2" stroke="#182538" stroke-width="6"/><circle cx="158" cy="198" r="14" fill="#1E56F2" stroke="#182538" stroke-width="6"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="82,138 118,98 144,116 196,62" stroke="#182538" stroke-width="16"/><polyline points="82,138 118,98 144,116 196,62" stroke="#FFA41B" stroke-width="8"/></g>
+  <polygon points="184,54 210,50 202,76" fill="#FFA41B" stroke="#182538" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="118" cy="98" r="9" fill="#FFA41B" stroke="#182538" stroke-width="5"/><circle cx="144" cy="116" r="9" fill="#FFA41B" stroke="#182538" stroke-width="5"/>
+  <g transform="translate(158,128) rotate(32)"><path d="M0,12 L12,0 H42 V28 H12 L0,16 Z" fill="#FFA41B" stroke="#182538" stroke-width="5" stroke-linejoin="round"/><circle cx="12" cy="14" r="3" fill="#182538"/></g></svg>`;
+const svg = (s, d, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ico = {
+  search: svg(20, '<circle cx="9" cy="9" r="6"/><path d="M14 14l4 4"/>', 2),
+  ticket: svg(20, '<path d="M3 1.500l2.300 1.600 2.400-1.600L10 3.100l2.300-1.600 2.400 1.600L17 1.500v17l-2.300-1.600-2.400 1.600-2.300-1.600-2.300 1.600-2.400-1.600L3 18.500z"/><path d="M6.500 8h7M6.500 12h7"/>'),
+  bag: svg(22, '<path d="M3 6.500h14l-1 11.500H4z"/><path d="M7 6.500a3 3 0 0 1 6 0"/>', 1.5),
+  back: svg(20, '<path d="M17 10H4M9.500 4L3.500 10l6 6"/>', 2),
+  open: svg(17, '<path d="M8 4H3.500v12.500H16V12M11.500 3H17v5.500M17 3L9 11"/>'),
+};
+const chev = '<span class="chev" aria-hidden="true">›</span>';
+const eur = n => n.toFixed(2).replace('.', ',') + ' €';
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const lines = [['AGUACATE', '0,410 × 3,95 €', 1.62], ['BANANA', '0,874 × 1,60 €', 1.4], ['CAFÉ MOLIDO', '', 2.95], ['HUEVOS CAMPEROS', '', 2.6], ['LECHE ENTERA', '6 × 1,15 €', 6.9], ['PAN INTEGRAL', '', 1.35], ['QUESO RALLADO', '', 2.1], ['TOMATE FRITO', '3 × 0,85 €', 2.55], ['YOGUR NATURAL', '', 1.7]];
+const products = [...lines.map(l => l[0]), 'LECHE EVAPORADA', 'LECHE SEMIDESNATADA', 'QUESO LONCHAS TIERNO', 'QUESO UNTAR'].sort((a, b) => a.localeCompare(b, 'es'));
+const months = [['diciembre 2026', [['15/12/2026', 'Cádiz', 23.17], ['05/12/2026', 'Huelva', 41.8]]], ['noviembre 2026', [['24/11/2026', 'Cádiz', 57.32], ['12/11/2026', 'Cádiz', 18.95]]], ['octubre 2026', [['30/10/2026', 'Huelva', 63.1], ['17/10/2026', 'Cádiz', 35.46], ['03/10/2026', 'Cádiz', 27.9]]], ['septiembre 2026', [['28/09/2026', 'Huelva', 44.05]]]];
+
+const x = m => 40 + m / 30 * 204, y = p => 118 - (p - .95) / .2 * 92;
+const dot = (m, p, c) => `<circle cx="${x(m)}" cy="${y(p)}" r="5" fill="${c}" stroke="#182538" stroke-width="2"/>`;
+const chart = `<svg viewBox="0 0 256 142" width="100%" role="img" aria-label="Evolución del precio">${[.95, 1.05, 1.15].map(p => `<path d="M40 ${y(p)}H250" stroke="#E3E8F0"/><text x="34" y="${y(p) + 4}" text-anchor="end" font-size="11" fill="#5B6779">${p.toFixed(2).replace('.', ',')}</text>`).join('')}
+  <path d="M${x(0)} ${y(.95)}H${x(9)}V${y(1.05)}H${x(17)}V${y(1)}H${x(27)}V${y(1.15)}H${x(30)}" fill="none" stroke="#182538" stroke-width="2" stroke-linejoin="round"/>
+  ${dot(9, 1.05, '#FFA41B')}${dot(17, 1, '#12B370')}${dot(27, 1.15, '#FFA41B')}${dot(30, 1.15, '#fff')}
+  <g font-size="11" fill="#5B6779"><text x="40" y="138">jun 24</text><text x="142" y="138" text-anchor="middle">sep 25</text><text x="250" y="138" text-anchor="end">dic 26</text></g></svg>`;
+const up = t => `<span class="pill up">▲ ${t}</span>`, down = t => `<span class="pill down">▼ ${t}</span>`;
+
+const bar = t => `<div class="bar"><button class="back" data-back aria-label="Atrás">${ico.back}</button><span class="t">${t}</span><button class="chip" data-home aria-label="Ir a la portada">${logo}</button></div>`;
+const item = (go, arg, l, r) => `<button class="item" data-go="${go}" data-arg="${arg}"><span class="l">${l}</span><span class="r">${r}</span>${chev}</button>`;
+const two = (a, b) => `<div class="strong">${a}</div>${b ? `<div class="muted">${b}</div>` : ''}`;
+
+const screens = {
+  home: q => `<div class="home"><div class="hero"><div class="mark">${logo}</div><div class="appname">Grocery Receipt</div></div>
+    <div class="form"><label class="search">${ico.search}<input value="${q || ''}" placeholder="Buscar productos…" aria-label="Buscar productos"><button class="x" aria-label="Borrar">×</button></label>
+    <button class="btn" data-go="tickets">${ico.ticket}Ver tickets</button></div><div class="results"></div></div>`,
+  tickets: () => bar('Tickets') + `<div class="scroll">${months.map(([m, ts]) => `<div class="month">${m}</div><div class="panel list">${ts.map(([d, l, t]) => item('ticket', [d, l, t].join('|'), two(l, d), `<span class="strong">${eur(t)}</span>`)).join('')}</div>`).join('')}<div class="muted more">Cargando más tickets…</div></div>`,
+  ticket: arg => { const [d, l, t] = (arg || '15/12/2026|Cádiz|23.17').split('|');
+    return bar('Ticket') + `<div class="scroll"><div class="panel"><div class="strong">Mercadona · ${l}</div><div class="muted">${d}</div><div class="big" style="margin-top:6px">${eur(+t)}</div><button class="outline">${ico.open}Ver PDF</button></div>
+    <div class="panel list"><div class="head"><span>Productos</span><span>${lines.length}</span></div>${lines.map(([n, q, p]) => item('product', n, two(n, q), eur(p))).join('')}</div></div>`; },
+  product: n => bar('Producto') + `<div class="scroll"><div class="panel prod"><div class="pic">${ico.bag}</div><div><b>${n || 'LECHE ENTERA'}</b><span class="muted">Hacendado</span></div></div>
+    <div class="panel"><div class="big">1,15 €</div><div style="margin:4px 0 10px">${up('0,20 € (21 %)')} <span class="muted">desde jun 2024</span></div><div class="seg"><span>1 año</span><span class="on">Todo</span></div>${chart}</div>
+    <div class="panel list"><div class="head"><span>Compras</span><span>5</span></div>${[['15/12/2026', 'Cádiz', 23.17, 1.15, ''], ['28/09/2026', 'Huelva', 44.05, 1.15, up('0,15 €')], ['20/11/2025', 'Cádiz', 31.6, 1, down('0,05 €')], ['14/03/2025', 'Cádiz', 52.75, 1.05, up('0,10 €')], ['10/06/2024', 'Huelva', 38.2, .95, '']]
+      .map(([d, l, t, p, c]) => item('ticket', [d, l, t].join('|'), two(d, 'Mercadona · ' + l), `<div>${eur(p)}</div>${c}`)).join('')}</div></div>`,
+};
+
+document.querySelectorAll('.phone').forEach(phone => {
+  const first = phone.dataset.start;
+  let stack = first === 'home' ? [['home', 'leche']] : [['home', ''], [first, '']];
+  const search = () => {
+    const input = phone.querySelector('input'), q = plain(input.value.trim());
+    phone.querySelector('.home').classList.toggle('searching', !!q);
+    stack[0][1] = input.value;
+    const found = products.filter(p => plain(p).includes(q));
+    phone.querySelector('.results').innerHTML = found.length
+      ? `<div class="panel list">${found.map(p => `<button class="item" data-go="product" data-arg="${p}"><span class="pic s">${ico.bag}</span><span class="l">${two(p, 'Hacendado')}</span>${chev}</button>`).join('')}</div>`
+      : '<p class="muted more">Sin resultados.</p>';
+  };
+  const render = () => { const [s, a] = stack[stack.length - 1]; phone.innerHTML = screens[s](a); if (s === 'home') search(); };
+  phone.addEventListener('input', search);
+  phone.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('x')) { e.preventDefault(); phone.querySelector('input').value = ''; search(); return; }
+    if ('home' in b.dataset) stack = [['home', '']];
+    else if ('back' in b.dataset) { if (stack.length > 1) stack.pop(); }
+    else if (b.dataset.go) stack.push([b.dataset.go, b.dataset.arg || '']);
+    else return;
+    render();
+  });
+  render();
+});
+</script>
+</body>
+</html>

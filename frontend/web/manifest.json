@@ -1,11 +1,11 @@
 {
-    "name": "grocery_receipt",
-    "short_name": "grocery_receipt",
+    "name": "Grocery Receipt",
+    "short_name": "Grocery Receipt",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#EEF2F8",
+    "theme_color": "#182538",
+    "description": "Precios y tickets de la compra.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

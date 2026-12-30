@@ -28,6 +28,16 @@ void main() {
     expect(find.byKey(large), findsNothing);
   });
 
+  // A picture set by hand can be on a site that does not allow CORS.
+  testWidgets('can show pictures from any site, small and large', (tester) async {
+    await pumpPicture(tester, 'https://example.com/p.jpg');
+    await tester.tap(find.byKey(small));
+    await tester.pumpAndSettle();
+    final images = tester.widgetList<Image>(find.byType(Image)).map((i) => i.image as NetworkImage);
+    expect(images.map((i) => i.webHtmlElementStrategy),
+        [WebHtmlElementStrategy.fallback, WebHtmlElementStrategy.fallback]);
+  });
+
   testWidgets('the close button closes it', (tester) async {
     await pumpPicture(tester, 'https://example.com/p.jpg');
     await tester.tap(find.byKey(small));

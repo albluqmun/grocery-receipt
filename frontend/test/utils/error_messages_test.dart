@@ -38,6 +38,16 @@ void main() {
       );
     });
 
+    test('says what was not found', () {
+      expect(
+        friendlyErrorMessage(
+          _dioError(DioExceptionType.badResponse, statusCode: 404),
+          notFound: 'No se ha encontrado el ticket.',
+        ),
+        'No se ha encontrado el ticket.',
+      );
+    });
+
     test('maps 401 responses', () {
       expect(
         friendlyErrorMessage(

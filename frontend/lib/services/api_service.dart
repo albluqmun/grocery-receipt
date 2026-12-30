@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 
 import '../config/api_config.dart';
+import '../models/paged_result.dart';
 import '../models/price_history_entry.dart';
 import '../models/product.dart';
+import '../models/ticket.dart';
 
 class ApiService {
   ApiService({HttpClientAdapter? httpClientAdapter})
@@ -35,33 +37,37 @@ class ApiService {
     return dio;
   }
 
-  Future<List<Product>> searchProducts(
+  Future<PagedResult<Product>> searchProducts(
     String query, {
-    int limit = 20,
+    int limit = 100,
     CancelToken? cancelToken,
   }) async {
-    final resp = await _dio.get<Map<String, dynamic>>(
+    final data = await _get<Map<String, dynamic>>(
       '/products',
       queryParameters: {'q': query, 'limit': limit},
       cancelToken: cancelToken,
     );
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
-    final items = (data['items'] as List).cast<Map<String, dynamic>>();
-    return items.map(Product.fromJson).toList();
+    return PagedResult.fromJson(data, Product.fromJson);
+  }
+
+  Future<PagedResult<Ticket>> getTickets({int skip = 0, int limit = 50}) async {
+    final data = await _get<Map<String, dynamic>>(
+      '/tickets',
+      queryParameters: {'skip': skip, 'limit': limit},
+    );
+    return PagedResult.fromJson(data, Ticket.fromJson);
+  }
+
+  Future<TicketDetail> getTicket(String id) async {
+    return TicketDetail.fromJson(await _get<Map<String, dynamic>>('/tickets/$id'));
   }
 
   Future<Product> getProduct(String id) async {
-    final resp = await _dio.get<Map<String, dynamic>>('/products/$id');
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
-    return Product.fromJson(data);
+    return Product.fromJson(await _get<Map<String, dynamic>>('/products/$id'));
   }
 
   Future<List<PriceHistoryEntry>> getPriceHistory(String id) async {
-    final resp = await _dio.get<List<dynamic>>('/products/$id/prices');
-    final data = resp.data;
-    if (data == null) throw Exception('Respuesta vacía del servidor.');
+    final data = await _get<List<dynamic>>('/products/$id/prices');
     final entries = <PriceHistoryEntry>[];
     for (final raw in data) {
       try {
@@ -71,5 +77,20 @@ class ApiService {
       }
     }
     return entries;
+  }
+
+  Future<T> _get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    CancelToken? cancelToken,
+  }) async {
+    final resp = await _dio.get<T>(
+      path,
+      queryParameters: queryParameters,
+      cancelToken: cancelToken,
+    );
+    final data = resp.data;
+    if (data == null) throw Exception('Respuesta vacía del servidor.');
+    return data;
   }
 }
