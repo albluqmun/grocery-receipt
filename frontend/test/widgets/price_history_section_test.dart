@@ -11,13 +11,6 @@ import 'package:grocery_receipt/widgets/purchase_list.dart';
 import '../support/purchase.dart';
 
 void main() {
-  final history = [
-    purchase('2026-12-15', 1.15),
-    purchase('2026-09-28', 1.15),
-    purchase('2025-10-01', 1.05),
-    purchase('2024-06-10', 0.95),
-  ];
-
   Future<void> pumpSection(WidgetTester tester, List<PriceHistoryEntry> entries) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -55,7 +48,7 @@ void main() {
   });
 
   testWidgets('the period changes the summary, the chart and the list', (tester) async {
-    await pumpSection(tester, history);
+    await pumpSection(tester, sampleHistory);
     expect(find.text('0,20\u00A0€ (21 %) desde jun 2024'), findsOneWidget);
     expect(find.text('10/06/2024'), findsOneWidget);
 
@@ -87,7 +80,7 @@ void main() {
 
   // On web and desktop a tap leaves the tooltip open, so it outlives the period it came from.
   testWidgets('switching the period forgets the touched spot', (tester) async {
-    await pumpSection(tester, history);
+    await pumpSection(tester, sampleHistory);
     for (final period in ['1 año', 'Todo']) {
       final chart = tester.getRect(find.byType(LineChart));
       await tester.tapAt(chart.centerRight - const Offset(5, 0));

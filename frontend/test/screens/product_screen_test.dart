@@ -9,6 +9,8 @@ import 'package:grocery_receipt/providers/price_history.dart';
 import 'package:grocery_receipt/providers/product_detail.dart';
 import 'package:grocery_receipt/screens/product_screen.dart';
 
+import '../support/purchase.dart';
+
 void main() {
   const productId = 'p1';
 
@@ -49,14 +51,7 @@ void main() {
               const Product(id: productId, name: 'Leche entera', brand: 'Hacendado'),
         ),
         priceHistoryProvider.overrideWith(
-          (ref, id) async => [
-            PriceHistoryEntry(
-              date: DateTime(2026, 4, 10),
-              supermarketName: 'MERCADONA',
-              supermarketLocality: 'TOMARES',
-              unitPrice: 1.35,
-            ),
-          ],
+          (ref, id) async => [purchase('2026-04-10', 1.35)],
         ),
       ],
     );

@@ -4,15 +4,8 @@ import 'package:grocery_receipt/utils/price_evolution.dart';
 import '../support/purchase.dart';
 
 void main() {
-  final history = [
-    purchase('2026-12-15', 1.15),
-    purchase('2026-09-28', 1.15),
-    purchase('2025-10-01', 1.05),
-    purchase('2024-06-10', 0.95),
-  ];
-
   test('all: points oldest first, from the first purchase', () {
-    final ev = buildPriceEvolution(history, PricePeriod.all);
+    final ev = buildPriceEvolution(sampleHistory, PricePeriod.all);
     expect(ev.points.map((p) => p.price), [0.95, 1.05, 1.15, 1.15]);
     expect(ev.points.map((p) => p.previousPrice), [null, 0.95, 1.05, 1.15]);
     expect(ev.points.map((p) => p.changed), [false, true, true, false]);
@@ -25,7 +18,7 @@ void main() {
   });
 
   test('year: the 365 days before the last purchase, starting at the price then in force', () {
-    final ev = buildPriceEvolution(history, PricePeriod.year);
+    final ev = buildPriceEvolution(sampleHistory, PricePeriod.year);
     expect(ev.start, DateTime(2025, 12, 15));
     expect(ev.startPrice, 1.05);
     expect(ev.points.map((p) => p.date), [DateTime(2026, 9, 28), DateTime(2026, 12, 15)]);

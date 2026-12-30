@@ -27,7 +27,7 @@ class PriceChart extends StatelessWidget {
     final pointsByDay = {for (final p in points) daysFromStart(p.date): p};
     final span = daysFromStart(evolution.latest.date);
 
-    DateTime dateAt(double day) => DateTime(start.year, start.month, start.day + day.round());
+    DateTime dateAt(double day) => DateUtils.addDaysToDate(start, day.round());
     // Start, middle and end. Days instead of months when a month would repeat.
     final axisMonths = {for (final day in [0.0, span / 2, span]) formatShortMonth(dateAt(day))};
     final formatAxisDate = axisMonths.length < 3 ? formatDayMonth : formatShortMonth;
@@ -48,8 +48,13 @@ class PriceChart extends StatelessWidget {
             orElse: () => (maxY - minY) / 4,
           );
 
-    final bar = LineChartBarData(
-      spots: [for (final MapEntry(:key, :value) in pointsByDay.entries) FlSpot(key, value.price)],
+    // Nothing bought on the first day: the line starts with the price then in force.
+    final startsBeforePurchases = daysFromStart(points.first.date) > 0;
+    final line = LineChartBarData(
+      spots: [
+        if (startsBeforePurchases) FlSpot(0, evolution.startPrice),
+        for (final MapEntry(:key, :value) in pointsByDay.entries) FlSpot(key, value.price),
+      ],
       isStepLineChart: true,
       lineChartStepData: const LineChartStepData(
         stepDirection: LineChartStepData.stepDirectionForward,
@@ -58,8 +63,8 @@ class PriceChart extends StatelessWidget {
       barWidth: 2,
       dotData: FlDotData(
         checkToShowDot: (spot, _) {
-          final point = pointsByDay[spot.x]!;
-          return point.changed || identical(point, evolution.latest);
+          final point = pointsByDay[spot.x];
+          return point != null && (point.changed || identical(point, evolution.latest));
         },
         getDotPainter: (_, __, ___, ____) => FlDotCirclePainter(
           radius: 4,
@@ -69,20 +74,6 @@ class PriceChart extends StatelessWidget {
         ),
       ),
     );
-    // Holds the price in force at the start until the first purchase of the period.
-    final firstDay = daysFromStart(points.first.date);
-    final leadIn = firstDay > 0
-        ? LineChartBarData(
-            spots: [
-              FlSpot(0, evolution.startPrice),
-              FlSpot(firstDay, evolution.startPrice),
-              FlSpot(firstDay, points.first.price),
-            ],
-            color: colors.primary,
-            barWidth: 2,
-            dotData: const FlDotData(show: false),
-          )
-        : null;
 
     return Semantics(
       container: true,
@@ -98,7 +89,7 @@ class PriceChart extends StatelessWidget {
             minY: minY,
             maxY: maxY,
             baselineY: flat ? lowest : 0,
-            lineBarsData: [bar, if (leadIn != null) leadIn],
+            lineBarsData: [line],
             borderData: FlBorderData(show: false),
             gridData: FlGridData(
               show: !flat,
@@ -118,7 +109,6 @@ class PriceChart extends StatelessWidget {
                   minIncluded: false,
                   maxIncluded: false,
                   getTitlesWidget: (value, meta) {
-                    if (flat && (value - lowest).abs() > 1e-6) return const SizedBox.shrink();
                     return SideTitleWidget(
                       meta: meta,
                       child: FittedBox(
@@ -147,13 +137,10 @@ class PriceChart extends StatelessWidget {
             lineTouchData: LineTouchData(
               // However far the finger is, the nearest date is selected.
               touchSpotThreshold: double.infinity,
-              // fl_chart anchors the tooltip on the highest touched spot of any line, and calls
-              // this before reading the spots: drop the lead-in so it never takes it away.
-              touchCallback: (_, response) =>
-                  response?.lineBarSpots?.removeWhere((spot) => spot.barIndex != 0),
-              getTouchedSpotIndicator: (barData, indexes) => barData.isStepLineChart
-                  ? defaultTouchedIndicators(barData, indexes)
-                  : [for (final _ in indexes) null],
+              // The start of the line is on the left edge and is not a purchase.
+              distanceCalculator: (touch, spot) => startsBeforePurchases && spot.dx == 0
+                  ? double.infinity
+                  : (touch.dx - spot.dx).abs(),
               touchTooltipData: LineTouchTooltipData(
                 maxContentWidth: 220,
                 fitInsideHorizontally: true,
@@ -161,12 +148,10 @@ class PriceChart extends StatelessWidget {
                 getTooltipColor: (_) => colors.inverseSurface,
                 getTooltipItems: (spots) => [
                   for (final spot in spots)
-                    spot.barIndex == 0
-                        ? LineTooltipItem(
-                            _describe(pointsByDay[spot.x]!),
-                            TextStyle(color: colors.onInverseSurface),
-                          )
-                        : null,
+                    LineTooltipItem(
+                      _describe(pointsByDay[spot.x]!),
+                      TextStyle(color: colors.onInverseSurface),
+                    ),
                 ],
               ),
             ),
