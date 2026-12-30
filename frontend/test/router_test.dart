@@ -28,7 +28,7 @@ void main() {
   }
 
   testWidgets('the logo goes home from any screen', (tester) async {
-    for (final location in ['/tickets', '/ticket/t1']) {
+    for (final location in ['/tickets', '/ticket/t1', '/product/p1']) {
       await pumpApp(tester, sampleApi(), location: location);
       await tap(tester, logo);
       expect(currentUrl(), '/');
@@ -36,7 +36,7 @@ void main() {
   });
 
   testWidgets('back goes home after opening a URL directly', (tester) async {
-    for (final location in ['/tickets', '/ticket/t1']) {
+    for (final location in ['/tickets', '/ticket/t1', '/product/p1']) {
       await pumpApp(tester, sampleApi(), location: location);
       expect(currentUrl(), location);
       await tap(tester, back);
@@ -58,5 +58,28 @@ void main() {
     await tap(tester, back);
     expect(find.text('60,00\u00A0€'), findsOneWidget);
     expect(api.skips, [0, 50]);
+  });
+
+  testWidgets('goes from a receipt to its product and to another receipt, and back',
+      (tester) async {
+    await pumpApp(tester, sampleApi(), location: '/tickets');
+    await tap(tester, find.text('15/12/2026'));
+    expect(currentUrl(), '/ticket/t1');
+    await tap(tester, find.text('LECHE ENTERA'));
+    expect(currentUrl(), '/product/p1');
+    await tap(tester, find.text('28/09/2026'));
+    expect(currentUrl(), '/ticket/t2');
+
+    for (final url in ['/product/p1', '/ticket/t1', '/tickets', '/']) {
+      await tap(tester, back);
+      expect(currentUrl(), url);
+    }
+  });
+
+  testWidgets('a product bought once still opens its receipt', (tester) async {
+    final api = sampleApi()..history = [purchase('2026-12-15', 1.15, ticketId: 't1')];
+    await pumpApp(tester, api, location: '/product/p1');
+    await tap(tester, find.text('15/12/2026'));
+    expect(currentUrl(), '/ticket/t1');
   });
 }

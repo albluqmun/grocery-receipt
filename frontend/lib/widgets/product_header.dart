@@ -21,7 +21,7 @@ class ProductHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(product.name, style: theme.textTheme.headlineSmall),
+              Text(product.name, style: theme.textTheme.titleLarge),
               if (product.displayBrand != null) Text(product.displayBrand!),
               if (product.displayOffName != null)
                 Text(product.displayOffName!, style: theme.textTheme.bodySmall),

@@ -25,6 +25,8 @@ class PricePoint {
   });
 
   bool get changed => previousPrice != null && previousPrice != price;
+
+  bool get rose => previousPrice != null && previousPrice! < price;
 }
 
 class PriceEvolution {

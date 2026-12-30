@@ -4,6 +4,7 @@ import 'package:fl_chart/src/chart/line_chart/line_chart_renderer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grocery_receipt/models/price_history_entry.dart';
+import 'package:grocery_receipt/theme.dart';
 import 'package:grocery_receipt/utils/price_evolution.dart';
 import 'package:grocery_receipt/widgets/price_chart.dart';
 
@@ -16,6 +17,7 @@ void main() {
     PricePeriod period = PricePeriod.all,
   ]) async {
     await tester.pumpWidget(MaterialApp(
+      theme: appTheme,
       home: Scaffold(
         body: SingleChildScrollView(
           child: Column(
@@ -47,6 +49,22 @@ void main() {
     final entries = [purchase('2026-12-20', 1.15), ...sampleHistory];
     final bar = (await pumpChart(tester, entries)).lineBarsData.single;
     expect(visibleDots(bar), [false, true, true, false, true]);
+  });
+
+  testWidgets('dots are orange on a rise, green on a fall and white without a change',
+      (tester) async {
+    final bar = (await pumpChart(tester, [
+      purchase('2026-12-20', 1.05),
+      purchase('2026-12-15', 1.05),
+      purchase('2026-09-28', 1.15),
+      purchase('2026-01-10', 0.95),
+    ]))
+        .lineBarsData
+        .single;
+    Color dot(int i) =>
+        (bar.dotData.getDotPainter(bar.spots[i], 0, bar, i) as FlDotCirclePainter).color;
+    expect([dot(1), dot(2), dot(3)], [AppColors.rise, AppColors.fall, Colors.white]);
+    expect(bar.color, AppColors.navy);
   });
 
   testWidgets('shows three dates and price labels', (tester) async {

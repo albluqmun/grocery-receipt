@@ -29,14 +29,14 @@ void main() {
     expect(find.byType(PriceChart), findsNothing);
   });
 
-  testWidgets('one purchase: price, date and store, without chart or list', (tester) async {
+  testWidgets('one purchase: price and a list of one, without chart', (tester) async {
     await pumpSection(tester, [purchase('2026-12-15', 1.60)]);
-    expect(find.text('1,60\u00A0€'), findsOneWidget);
+    expect(find.text('1,60\u00A0€'), findsNWidgets(2)); // header and list
     expect(find.text('15/12/2026'), findsOneWidget);
     expect(find.text('Mercadona · Tomares'), findsOneWidget);
     expect(find.text('Solo una compra. La gráfica aparecerá con la segunda.'), findsOneWidget);
     expect(find.byType(PriceChart), findsNothing);
-    expect(find.byType(PurchaseList), findsNothing);
+    expect(find.byType(PurchaseList), findsOneWidget);
   });
 
   testWidgets('several lines on one date: list without chart', (tester) async {
@@ -49,12 +49,14 @@ void main() {
 
   testWidgets('the period changes the summary, the chart and the list', (tester) async {
     await pumpSection(tester, sampleHistory);
-    expect(find.text('0,20\u00A0€ (21 %) desde jun 2024'), findsOneWidget);
+    expect(find.text('0,20\u00A0€ (21 %)'), findsOneWidget);
+    expect(find.text('desde jun 2024'), findsOneWidget);
     expect(find.text('10/06/2024'), findsOneWidget);
 
     await tester.tap(find.text('1 año'));
     await tester.pumpAndSettle();
-    expect(find.text('0,10\u00A0€ (10 %) desde dic 2025'), findsOneWidget);
+    expect(find.text('0,10\u00A0€ (10 %)'), findsOneWidget);
+    expect(find.text('desde dic 2025'), findsOneWidget);
     expect(find.text('10/06/2024'), findsNothing);
     expect(tester.widget<PriceChart>(find.byType(PriceChart)).evolution.points, hasLength(2));
 
