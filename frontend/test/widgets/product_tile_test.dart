@@ -21,6 +21,14 @@ void main() {
     expect(find.byIcon(Icons.shopping_bag_outlined), findsOneWidget);
   });
 
+  // A picture set by hand can be on a site that does not allow CORS.
+  testWidgets('can show pictures from any site', (tester) async {
+    const product = Product(id: 'p1', name: 'Leche', offImageUrl: 'https://example.com/p.jpg');
+    await tester.pumpWidget(wrap(ProductTile(product: product, onTap: () {})));
+    final image = tester.widget<Image>(find.byType(Image)).image as NetworkImage;
+    expect(image.webHtmlElementStrategy, WebHtmlElementStrategy.fallback);
+  });
+
   testWidgets('invokes onTap when tapped', (tester) async {
     var tapped = false;
     const product = Product(id: 'p1', name: 'Leche');

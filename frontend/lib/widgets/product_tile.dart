@@ -16,6 +16,7 @@ class ProductTile extends StatelessWidget {
           ? Image.network(
               product.offImageUrl!,
               width: 40, height: 40, fit: BoxFit.cover,
+              webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
               errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
             )
           : const Icon(Icons.shopping_bag_outlined),

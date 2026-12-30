@@ -21,6 +21,7 @@ class ProductPicture extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.contain,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
               ),
       ),
@@ -73,6 +74,7 @@ class _LargePicture extends StatelessWidget {
                       child: Image.network(
                         url,
                         fit: BoxFit.contain,
+                        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                         errorBuilder: (_, __, ___) =>
                             const Icon(Icons.image_not_supported, color: Colors.white),
                       ),
