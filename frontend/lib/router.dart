@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 
+import 'screens/home_screen.dart';
 import 'screens/product_screen.dart';
-import 'screens/search_screen.dart';
 import 'screens/ticket_list_screen.dart';
 import 'screens/ticket_screen.dart';
 
@@ -12,7 +12,7 @@ GoRouter _buildRouter() {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   return GoRouter(
     routes: [
-      GoRoute(path: '/', builder: (ctx, state) => const SearchScreen()),
+      GoRoute(path: '/', builder: (ctx, state) => const HomeScreen()),
       GoRoute(path: '/tickets', builder: (ctx, state) => const TicketListScreen()),
       GoRoute(
         path: '/ticket/:id',

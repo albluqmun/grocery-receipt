@@ -5,12 +5,12 @@ import 'package:grocery_receipt/main.dart';
 import 'package:grocery_receipt/theme.dart';
 
 void main() {
-  testWidgets('renders the search screen as the initial route', (tester) async {
+  testWidgets('renders the home screen as the initial route', (tester) async {
     await tester.pumpWidget(const ProviderScope(child: GroceryReceiptApp()));
     await tester.pumpAndSettle();
 
     expect(find.text('Grocery Receipt'), findsOneWidget);
-    expect(find.text('Escribe para buscar productos.'), findsOneWidget);
+    expect(find.text('Ver tickets'), findsOneWidget);
   });
 
   testWidgets('the app is in Spanish and uses its own colours', (tester) async {

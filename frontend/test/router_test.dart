@@ -32,6 +32,7 @@ void main() {
       await pumpApp(tester, sampleApi(), location: location);
       await tap(tester, logo);
       expect(currentUrl(), '/');
+      expect(find.text('Ver tickets'), findsOneWidget);
     }
   });
 
@@ -81,5 +82,23 @@ void main() {
     await pumpApp(tester, api, location: '/product/p1');
     await tap(tester, find.text('15/12/2026'));
     expect(currentUrl(), '/ticket/t1');
+  });
+
+  testWidgets('back from a product keeps the search, the logo clears it', (tester) async {
+    await pumpApp(tester, sampleApi());
+    await tester.enterText(find.byType(TextField), 'leche');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('LECHE ENTERA'));
+    expect(currentUrl(), '/product/p1');
+
+    await tap(tester, back);
+    expect(find.text('leche'), findsOneWidget);
+    expect(find.text('LECHE ENTERA'), findsOneWidget);
+
+    await tap(tester, find.text('LECHE ENTERA'));
+    await tap(tester, logo);
+    expect(find.text('leche'), findsNothing);
+    expect(find.text('Ver tickets'), findsOneWidget);
   });
 }

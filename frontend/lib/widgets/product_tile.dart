@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/product.dart';
+import 'link_row.dart';
 
 class ProductTile extends StatelessWidget {
   final Product product;
@@ -10,21 +11,31 @@ class ProductTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final url = product.offImageUrl;
+    final displayBrand = product.displayBrand;
     final displayOffName = product.displayOffName;
-    return ListTile(
-      leading: product.offImageUrl != null
-          ? Image.network(
-              product.offImageUrl!,
-              width: 40, height: 40, fit: BoxFit.cover,
-              webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-              errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
-            )
-          : const Icon(Icons.shopping_bag_outlined),
-      title: Text(product.name),
-      subtitle: Text([
-        if (product.displayBrand != null) product.displayBrand!,
+    return LinkRow(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 40,
+          height: 40,
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: url == null
+              ? const Icon(Icons.shopping_bag_outlined)
+              : Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported),
+                ),
+        ),
+      ),
+      title: product.name,
+      subtitle: [
+        if (displayBrand != null) displayBrand,
         if (displayOffName != null) displayOffName,
-      ].join(' · ')),
+      ].join(' · '),
       onTap: onTap,
     );
   }

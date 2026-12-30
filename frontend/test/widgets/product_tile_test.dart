@@ -36,7 +36,7 @@ void main() {
     await tester.pumpWidget(
       wrap(ProductTile(product: product, onTap: () => tapped = true)),
     );
-    await tester.tap(find.byType(ListTile));
+    await tester.tap(find.byType(ProductTile));
 
     expect(tapped, isTrue);
   });
