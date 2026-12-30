@@ -19,7 +19,8 @@ Non-goals:
   weight, so their chart is noisy. Accepted.
 - One line per store. Every receipt is from the same chain, and nearby purchases in different
   localities had the same price in 42 of 45 cases.
-- A full-screen or landscape button, pinch zoom, panning, dark mode, comparing products.
+- For the chart: a full-screen or landscape button, pinch zoom and panning. Also dark mode and
+  comparing products.
 
 Anti-goal: a chart that suggests something that did not happen, such as a gradual rise between two
 purchases or an axis with a single lonely dot.
@@ -70,7 +71,9 @@ purchases or an axis with a single lonely dot.
 ```
 
 **Product.** A 56 px picture (or the current placeholder icon) beside the name, brand and OFF name,
-so the chart fits on the first screen.
+so the chart fits on the first screen. Tapping the picture shows it across the screen, whole and on
+a dark background; tapping anywhere or the close button closes it. Without a picture there is
+nothing to open. In the search results, tapping still opens the product.
 
 **Header.** The latest price in large type. Below, the difference between the price at the start of
 the period and the latest one, in euros and as a whole percentage:
@@ -134,7 +137,8 @@ Colour never carries meaning alone: rises and falls always have an arrow, and sc
 - App logic, as pure functions without widgets: period cut and starting price, the three header
   texts, difference with the previous date, several prices on one date, which dots are shown,
   capitalisation.
-- Widgets: the list, the period selector (hidden with a year or less), and each special case.
+- Widgets: the list, the period selector (hidden with a year or less), each special case, and opening
+  and closing the picture.
 - Manual check in Chrome at phone size, with a product bought many times, one bought once, one that
   never changed price, and one variable-weight tray.
 
