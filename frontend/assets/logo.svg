@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  
+  <rect x="108" y="126" width="14" height="32" rx="2" fill="#1E56F2" />
+  <rect x="132" y="112" width="14" height="46" rx="2" fill="#1E56F2" />
+  <rect x="156" y="96" width="14" height="62" rx="2" fill="#1E56F2" />
+
+  
+  <path d="M52 72 H72 L92 158 H178 L194 102 H80" fill="none" stroke="#182538" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M52 72 H72 L92 158 H178 L194 102 H80" fill="none" stroke="#12B370" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+
+  
+  <path d="M84 128 H186" stroke="#182538" stroke-width="10" stroke-linecap="round" />
+  <path d="M84 128 H186" stroke="#12B370" stroke-width="4" stroke-linecap="round" />
+
+  <path d="M92 158 L84 180 H168" fill="none" stroke="#182538" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M92 158 L84 180 H168" fill="none" stroke="#12B370" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+
+  
+  <circle cx="102" cy="198" r="14" fill="#1E56F2" stroke="#182538" stroke-width="6" />
+  <circle cx="158" cy="198" r="14" fill="#1E56F2" stroke="#182538" stroke-width="6" />
+
+  
+  <polyline points="82,138 118,98 144,116 196,62" fill="none" stroke="#182538" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+  <polyline points="82,138 118,98 144,116 196,62" fill="none" stroke="#FFA41B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+
+  
+  <polygon points="184,54 210,50 202,76" fill="#FFA41B" stroke="#182538" stroke-width="5" stroke-linejoin="round" />
+
+  
+  <circle cx="118" cy="98" r="9" fill="#FFA41B" stroke="#182538" stroke-width="5" />
+  <circle cx="144" cy="116" r="9" fill="#FFA41B" stroke="#182538" stroke-width="5" />
+
+  
+  <g transform="translate(158, 128) rotate(32)">
+    <path d="M0,12 L12,0 H42 V28 H12 L0,16 Z" fill="#FFA41B" stroke="#182538" stroke-width="5" stroke-linejoin="round" />
+    <circle cx="12" cy="14" r="3" fill="#182538" />
+  </g>
+</svg>

@@ -4,7 +4,7 @@ Frontend para el tracker de precios de supermercado. Web only (Chrome).
 
 ## Requisitos
 
-- Flutter SDK 3.5+
+- Flutter SDK 3.41+
 - Backend corriendo en `http://localhost:8000` (ver raíz del repo: `docker compose up`).
 
 ## Variables (dart-define)
