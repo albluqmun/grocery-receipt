@@ -73,6 +73,26 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  testWidgets('a page with nothing new still leads to the next one', (tester) async {
+    final api = FakeApi(tickets: [
+      for (var i = 0; i < 110; i++) ticket('t$i', '2026-12-15', total: i + 1),
+    ]);
+    await pumpApp(tester, api, location: '/tickets');
+    // A whole page of new receipts pushes the loaded ones into the second page.
+    api.tickets = [
+      for (var i = 0; i < 50; i++) ticket('new$i', '2026-12-16', total: 500),
+      ...api.tickets,
+    ];
+    for (var i = 0; i < 6; i++) {
+      await tester.drag(list, const Offset(0, -20000));
+      // Not pumpAndSettle: a stuck spinner would never settle.
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('110,00\u00A0€'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('a failed page keeps the rest and can be retried', (tester) async {
     final api = FakeApi(tickets: [
       for (var i = 0; i < 60; i++) ticket('t$i', '2026-12-15', total: i + 1),

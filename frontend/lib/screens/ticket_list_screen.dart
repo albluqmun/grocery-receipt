@@ -33,7 +33,7 @@ class TicketListScreen extends ConsumerWidget {
                 ? ContentWidth(child: _Month(month: months[i]))
                 // A new key per page, so it asks for the following one.
                 : _NextPage(
-                    key: ValueKey(state.tickets.length),
+                    key: ValueKey(state.skip),
                     error: state.nextPageError,
                   ),
           );
