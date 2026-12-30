@@ -18,6 +18,7 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=300)
     brand: str | None = Field(default=None, max_length=200)
+    off_image_url: str | None = Field(default=None, max_length=2000, pattern=r"^https?://\S+$")
 
 
 class ProductRead(BaseModel):

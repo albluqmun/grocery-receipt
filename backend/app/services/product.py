@@ -31,8 +31,8 @@ async def get_list(
         escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
         condition = or_(
-            Product.name.ilike(pattern, escape="\\"),
-            Product.off_name.ilike(pattern, escape="\\"),
+            func.unaccent(Product.name).ilike(func.unaccent(pattern), escape="\\"),
+            func.unaccent(Product.off_name).ilike(func.unaccent(pattern), escape="\\"),
         )
         stmt = stmt.where(condition)
         count_stmt = count_stmt.where(condition)
