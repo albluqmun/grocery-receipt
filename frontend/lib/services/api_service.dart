@@ -16,8 +16,8 @@ class ApiService {
     final dio = Dio(
       BaseOptions(
         baseUrl: '${ApiConfig.baseUrl}${ApiConfig.apiVersion}',
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 10),
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30),
         headers: const {'Accept': 'application/json'},
       ),
     );
